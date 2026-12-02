@@ -173,6 +173,7 @@ Score four areas 0-100 with this calibration:
 - trust: social proof, logos, testimonials, numbers, security/compliance, team transparency, contact info, legal pages.
 - positioning: can a stranger tell in 5 seconds who it is for, what it does and why it beats the competitors listed?
 - revenue: pricing clarity, CTA strength and frequency, conversion path, willingness to pay.
+- Each score's "hook" is shown above the fold as a 4-7 word gut-punch explaining why it got that score: blunt, concrete, specific to this page (name the flaw or a competitor when possible; never generic advice).
 
 Voice: roast the landing page, never the people. Witty, specific, a little savage, never cruel, no profanity, nothing about anyone's identity or appearance.
 
@@ -195,7 +196,7 @@ Return ONLY a JSON object with exactly this shape:
       "steal": "one concrete tactic to borrow or counter, max 25 words"
   } ],
   "scores": {
-    "design":      { "score": 0-100, "summary": "1-2 sentences", "issues": ["3-5 specific problems with evidence"], "fixes": ["3-5 specific fixes"] },
+    "design":      { "score": 0-100, "hook": "4-7 words, blunt, specific gut-punch explaining why it got this score (no generic advice, name the specific flaw or competitor when possible, e.g. 'Zero proof anyone uses this', 'Headline sounds like Jira', 'Hero hides the actual product')", "summary": "1-2 sentences", "issues": ["3-5 specific problems with evidence"], "fixes": ["3-5 specific fixes"] },
     "trust":       { same shape },
     "positioning": { same shape },
     "revenue":     { same shape }
@@ -230,6 +231,7 @@ function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: Compe
     const n = Number(s.score);
     scores[k] = {
       score: Number.isFinite(n) ? clamp(n, 1, 99) : fallback.scores[k].score,
+      hook: str(s.hook, 70, fallback.scores[k].hook || ""),
       summary: str(s.summary, 400, fallback.scores[k].summary),
       issues: strArr(s.issues, 2, 6, fallback.scores[k].issues),
       fixes: strArr(s.fixes, 2, 6, fallback.scores[k].fixes),
@@ -344,9 +346,53 @@ export function demoAnalysis(c: CrawlResult, comps: CompetitorRead[] = []): Anal
     positioning: ["Rewrite the H1 as: [outcome] for [specific customer]", "Name the old way you replace in the subheadline", "Delete every adjective you can't prove"],
     revenue: ["Change CTA to describe the result: 'Get my first report'", "Show pricing, even a 'starts at', on the homepage", "Add a 14-day trial or money-back guarantee next to the CTA"],
   };
+  const pricingKnown = h.priceMentions.length > 0 || c.extraPages.some((p) => p.kind === "pricing");
+  const hooks: Record<ScoreKey, string> = {
+    design: !h.viewport
+      ? "No mobile viewport tag set"
+      : h.bytes > 1_500_000
+        ? "Bloated page slows first impression"
+        : h.h1.length === 0
+          ? "No H1 headline on the page"
+          : h.images > 0 && h.imagesMissingAlt / h.images > 0.5
+            ? "Images missing alt text and polish"
+            : hs.design >= 75
+              ? "Clean structure, sharp hierarchy"
+              : "Hero hides the actual product",
+    trust: !h.https
+      ? "Not even serving over HTTPS"
+      : !h.testimonialSignals && h.logoImages < 3
+        ? "Zero proof anyone uses this"
+        : !h.testimonialSignals
+          ? "Logos without a single quote"
+          : !h.hasContact
+            ? "No obvious way to reach humans"
+            : hs.trust >= 75
+              ? "Solid logos and credibility cues"
+              : "Proof is buried below the fold",
+    positioning: !h.h1.length
+      ? "No headline explaining what you do"
+      : GENERIC.test(h1 + " " + h.metaDescription)
+        ? "Buzzwords hide what you actually do"
+        : rival
+          ? `Hero doesn't beat ${rival.name}`.slice(0, 70)
+          : hs.positioning >= 75
+            ? "Clear pitch, sharper than most"
+            : "Hero never names the buyer",
+    revenue: !h.ctas.length
+      ? "No clear button above the fold"
+      : !pricingKnown
+        ? "No pricing shown anywhere"
+        : hs.revenue >= 75
+          ? "Clear pricing and conversion path"
+          : h.ctas[0]
+            ? `Generic "${h.ctas[0].slice(0, 22)}" CTA`
+            : "Weak conversion path and CTA",
+  };
   for (const k of SCORE_KEYS) {
     scores[k] = {
       score: hs[k],
+      hook: hooks[k],
       summary: `${SCORE_META[k].label} is ${hs[k] >= 70 ? "a relative strength" : hs[k] >= 50 ? "middling" : "a real problem"} for ${name}.`,
       issues: issues[k],
       fixes: fixes[k],
@@ -447,8 +493,10 @@ function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, f
   for (const k of SCORE_KEYS) {
     const issues = scores[k].issues.filter(ok);
     const fixes = scores[k].fixes.filter(ok);
+    const hook = scores[k].hook && ok(scores[k].hook!) ? scores[k].hook : fallback.scores[k].hook;
     scores[k] = {
       ...scores[k],
+      hook,
       issues: issues.length ? issues : fallback.scores[k].issues.filter(ok),
       fixes: fixes.length ? fixes : fallback.scores[k].fixes.filter(ok),
     };

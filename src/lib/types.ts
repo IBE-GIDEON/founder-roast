@@ -27,6 +27,8 @@ export const SCORE_KEYS = Object.keys(SCORE_META) as ScoreKey[];
 
 export interface SubScore {
   score: number;
+  /** Sharp 4-7 word micro-diagnosis shown above the fold. */
+  hook?: string;
   summary: string;
   issues: string[];
   fixes: string[];
@@ -158,6 +160,19 @@ export interface Report {
   graveyard?: FailedStartup[];
 }
 
+export interface ScoreHook {
+  score: number;
+  hook: string;
+}
+
+export interface FreeScores {
+  idea: ScoreHook | null;
+  design: ScoreHook;
+  trust: ScoreHook;
+  positioning: ScoreHook;
+  revenue: ScoreHook;
+}
+
 /** What an unpaid visitor is allowed to receive. Nothing from the paid sections leaves the server. */
 export type FreeReport = Pick<
   Report,
@@ -177,11 +192,29 @@ export type FreeReport = Pick<
   | "trace"
   | "selfSignals"
 > & {
+  freeScores: FreeScores;
   blindSpotTeaser: string | null;
   blindSpotCount: number;
   /** Counts only, so the free view can say what's inside without giving it away. */
   teasers: { hasIdea: boolean; gaps: number; graveyard: number };
 };
+
+function fallbackHook(summary: string): string {
+  const clean = (summary || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const clause = clean.split(/(?<=[.!?])\s+|[;—–]|\s+-\s+/)[0].replace(/[.!?]+$/, "").trim();
+  if (clause.length <= 48) return clause;
+  const comma = clause.split(",")[0].trim();
+  if (comma.length >= 16 && comma.length <= 48) return comma;
+  return clause.slice(0, 47).replace(/\s+\S*$/, "").replace(/[\s,;:–-]+$/, "") + "…";
+}
+
+function toScoreHook(s: SubScore): ScoreHook {
+  return {
+    score: s.score,
+    hook: s.hook?.trim() || fallbackHook(s.summary),
+  };
+}
 
 export function toFreeReport(r: Report): FreeReport {
   return {
@@ -200,6 +233,13 @@ export function toFreeReport(r: Report): FreeReport {
     competitors: r.competitors ?? [],
     trace: r.trace ?? [],
     selfSignals: r.selfSignals,
+    freeScores: {
+      idea: r.idea ? { score: r.idea.score, hook: r.idea.verdict } : null,
+      design: toScoreHook(r.scores.design),
+      trust: toScoreHook(r.scores.trust),
+      positioning: toScoreHook(r.scores.positioning),
+      revenue: toScoreHook(r.scores.revenue),
+    },
     blindSpotTeaser: r.blindSpots?.[0]?.title ?? null,
     blindSpotCount: r.blindSpots?.length ?? 0,
     teasers: { hasIdea: !!r.idea, gaps: r.features?.gaps.length ?? 0, graveyard: r.graveyard?.length ?? 0 },

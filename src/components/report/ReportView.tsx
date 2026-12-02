@@ -111,6 +111,30 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
   const unlocked = !!full;
   const date = new Date(free.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const compNames = free.competitors.map((c) => c.name);
+  const metrics = [
+    ...(free.freeScores.idea
+      ? [{ key: "idea", label: "Idea", score: free.freeScores.idea.score, hook: free.freeScores.idea.hook }]
+      : []),
+    ...SCORE_KEYS.map((k) => ({
+      key: k,
+      label: SCORE_META[k].label,
+      score: free.freeScores[k].score,
+      hook: free.freeScores[k].hook,
+    })),
+  ];
+  const rankedLeaks = [...metrics].sort((a, b) => a.score - b.score);
+  const biggestLeak = rankedLeaks[0] && rankedLeaks[0].score < 70 ? rankedLeaks[0] : null;
+  const weakAreas = rankedLeaks.filter((m) => m.score < 70).slice(0, 2);
+  const unlockHeadline =
+    weakAreas.length >= 2
+      ? `${weakAreas[0].label} (${weakAreas[0].score}) and ${weakAreas[1].label} (${weakAreas[1].score}) are costing you visitors on ${free.domain}.`
+      : weakAreas.length === 1
+        ? `${weakAreas[0].label} (${weakAreas[0].score}) is costing you visitors on ${free.domain}.`
+        : rankedLeaks[0]
+          ? `Fix ${rankedLeaks[0].label} (${rankedLeaks[0].score}) and push ${free.domain} past ${free.overall}/100.`
+          : free.blindSpotCount
+            ? `${free.blindSpotCount} blind spots found on ${free.domain}.`
+            : `Your full report on ${free.domain} is ready.`;
   // Only list sections that exist for this report.
   const present: Record<string, boolean> = {
     idea: free.teasers.hasIdea,
@@ -200,6 +224,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                       {free.domain}
                     </a>
                     {free.category && <span className="rounded-md bg-[#f2f4f7] px-2 py-0.5 text-[12px] text-ink-2">{free.category}</span>}
+                    {!unlocked && biggestLeak && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#fef3f2] px-2 py-0.5 text-[12px] font-medium text-[#b42318] ring-1 ring-inset ring-[#fecdca]">
+                        <AlertTriangle size={12} aria-hidden="true" /> {`Biggest leak: ${biggestLeak.label} (${biggestLeak.score}/100)`}
+                      </span>
+                    )}
                     {upToDateSince && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-[#ecfdf3] px-2 py-0.5 text-[12px] font-medium text-[#067647]">
                         <Check size={12} strokeWidth={2.5} aria-hidden="true" /> Up to date since {upToDateSince}
@@ -217,29 +246,34 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 </div>
               </div>
 
-              <dl className={`grid grid-cols-2 divide-line border-t border-line sm:divide-x ${free.teasers.hasIdea ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
-                {[
-                  ...(free.teasers.hasIdea ? [{ key: "idea", label: "Idea", score: full?.idea?.score }] : []),
-                  ...SCORE_KEYS.map((k) => ({ key: k, label: SCORE_META[k].label, score: full?.scores[k].score })),
-                ].map((m, i) => (
-                  <div key={m.key} className={`px-6 py-4 ${i % 2 ? "border-l border-line sm:border-l-0" : ""} ${i >= 2 ? "border-t border-line sm:border-t-0" : ""}`}>
-                    <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">{m.label}</dt>
-                    <dd className="mt-1.5 flex items-baseline gap-1">
-                      {typeof m.score === "number" ? (
-                        <>
+              <dl className={`grid grid-cols-2 divide-line border-t border-line sm:divide-x ${free.freeScores.idea ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
+                {metrics.map((m, i) => {
+                  const isLeak = biggestLeak?.key === m.key;
+                  return (
+                    <div
+                      key={m.key}
+                      className={`px-5 py-4 ${isLeak ? "bg-[#fffbfa]" : ""} ${i % 2 ? "border-l border-line sm:border-l-0" : ""} ${i >= 2 ? "border-t border-line sm:border-t-0" : ""} ${metrics.length === 5 && i === 4 ? "col-span-2 sm:col-span-1" : ""}`}
+                    >
+                      <dt className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">{m.label}</span>
+                        {isLeak && (
+                          <span className="rounded bg-[#fef3f2] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#b42318] ring-1 ring-inset ring-[#fecdca]">
+                            Biggest leak
+                          </span>
+                        )}
+                      </dt>
+                      <dd className="mt-1.5">
+                        <div className="flex items-baseline gap-1">
                           <span className="text-[24px] font-semibold tabular-nums tracking-[-0.02em]" style={{ color: scoreColor(m.score) }}>
                             {m.score}
                           </span>
                           <span className="text-[12px] text-faint">/100</span>
-                        </>
-                      ) : (
-                        <span className="flex items-center gap-1.5 text-[14px] text-faint">
-                          <Lock size={13} aria-hidden="true" /> Locked
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                ))}
+                        </div>
+                        {m.hook && <p className={`mt-1.5 text-[12.5px] leading-snug ${isLeak ? "font-medium text-ink" : "text-muted"}`}>{m.hook}</p>}
+                      </dd>
+                    </div>
+                  );
+                })}
               </dl>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-[#fafbfc] px-6 py-3">
@@ -251,16 +285,14 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
             {!unlocked && (
               <div className="mt-4 flex flex-col justify-between gap-4 rounded-lg bg-ink px-6 py-5 text-white sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-[15px] font-semibold">
-                    {free.blindSpotCount ? `${free.blindSpotCount} blind spots found on ${free.domain}.` : `Your full report on ${free.domain} is ready.`}
-                  </p>
+                  <p className="text-[15px] font-semibold">{unlockHeadline}</p>
                   <p className="mt-0.5 text-[13px] text-white/60">
                     {[
                       free.teasers.hasIdea ? "An idea roast" : null,
                       compNames.length ? `teardown vs ${compNames.join(", ")}` : null,
                       free.teasers.gaps ? `${free.teasers.gaps} feature gaps` : null,
                       free.teasers.graveyard ? `${free.teasers.graveyard} failed startups to learn from` : null,
-                      "scores, a growth plan and a rewritten hero",
+                      "full score breakdowns, a growth plan and a rewritten hero",
                     ]
                       .filter(Boolean)
                       .join(", ")
