@@ -21,7 +21,7 @@ export function UnlockButton({
   price: string;
   /** What Paystack bills when it isn't dollars, e.g. "₦66,300". */
   charge?: string | null;
-  variant?: "dark" | "light";
+  variant?: "dark" | "light" | "link";
   label?: string;
   className?: string;
   kind?: "report" | "recheck";
@@ -78,7 +78,12 @@ export function UnlockButton({
     }
   }
 
-  const styles = variant === "dark" ? "bg-ink text-white hover:bg-[#1f242c]" : "bg-white text-ink hover:bg-white/90";
+  const styles =
+    variant === "link"
+      ? "inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-[#2c5fa8] underline-offset-4 transition-colors hover:text-ink hover:underline"
+      : `inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-[13px] font-medium transition-colors ${
+          variant === "dark" ? "bg-ink text-white hover:bg-[#1f242c]" : "bg-white text-ink hover:bg-white/90"
+        }`;
   const title = kind === "recheck" ? "Run a fix check" : "Unlock the full report";
   const titleId = `pay-${uid}`;
   const emailId = `email-${uid}`;
@@ -145,12 +150,8 @@ export function UnlockButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-[13px] font-medium transition-colors ${styles} ${className}`}
-      >
-        {kind === "report" && <Lock size={13} aria-hidden="true" />}
+      <button type="button" onClick={() => setOpen(true)} className={`${styles} ${className}`}>
+        {kind === "report" && variant !== "link" && <Lock size={13} aria-hidden="true" />}
         {label || `Unlock full report · ${price}`}
       </button>
       {modal}

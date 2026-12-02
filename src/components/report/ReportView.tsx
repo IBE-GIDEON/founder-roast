@@ -80,29 +80,42 @@ function SectionHead({ id, title, meta, locked }: { id: string; title: string; m
   );
 }
 
-/** Blurred stand-in for paid content. Contains no real report data. */
-function Locked({ id, price, charge, rows = 3, label }: { id: string; price: string; charge?: string | null; rows?: number; label: string }) {
+/** Compact, low-friction preview of paid content. Contains no real report data. */
+function Locked({
+  id,
+  price,
+  charge,
+  title,
+  detail,
+  inline = false,
+}: {
+  id: string;
+  price: string;
+  charge?: string | null;
+  title: string;
+  detail?: string;
+  /** True when rendered as a footer inside an existing bordered card. */
+  inline?: boolean;
+}) {
   return (
-    <div className="relative overflow-hidden rounded-lg border border-line bg-white">
-      <div className="divide-y divide-line" aria-hidden="true">
-        {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="flex gap-4 px-5 py-4">
-            <div className="shimmer h-3 w-6 rounded-sm" />
-            <div className="flex-1 space-y-2">
-              <div className="shimmer h-3 rounded-sm" style={{ width: `${62 - i * 9}%` }} />
-              <div className="shimmer h-2.5 rounded-sm" style={{ width: `${88 - i * 6}%` }} />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="absolute inset-0 grid place-items-center bg-white/55 backdrop-blur-[1.5px]">
-        <div className="flex flex-col items-center gap-2.5 px-4 text-center">
-          <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-            <Lock size={13} aria-hidden="true" /> {label}
+    <div
+      className={
+        inline
+          ? "flex flex-col items-start justify-between gap-2.5 bg-[#fafbfc] px-5 py-3.5 sm:flex-row sm:items-center"
+          : "flex flex-col items-start justify-between gap-3 rounded-lg border border-line bg-white px-5 py-4 sm:flex-row sm:items-center"
+      }
+    >
+      <div className="flex min-w-0 items-start gap-2.5">
+        <Lock size={14} className="mt-[3px] shrink-0 text-faint" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-medium text-ink">
+            {title}
+            <span className="font-normal text-faint"> · Included in full report</span>
           </p>
-          <UnlockButton id={id} price={price} charge={charge} label={`Unlock · ${price}`} />
+          {detail && <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{detail}</p>}
         </div>
       </div>
+      <UnlockButton id={id} price={price} charge={charge} variant="link" label="Unlock →" />
     </div>
   );
 }
@@ -368,8 +381,9 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                       id={free.id}
                       price={price}
                       charge={charge}
-                      rows={free.blindSpotCount - 1}
-                      label={`${free.blindSpotCount - 1} more blind spot${free.blindSpotCount - 1 === 1 ? "" : "s"}`}
+                      inline
+                      title={`${free.blindSpotCount - 1} more blind spot${free.blindSpotCount - 1 === 1 ? "" : "s"}`}
+                      detail="Exact evidence from your page and concrete fixes for each."
                     />
                   </div>
                 )}
@@ -454,11 +468,24 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                     </div>
                   )}
                   <div className="border-t border-line">
-                    <Locked id={free.id} price={price} charge={charge} rows={3} label="5-pillar breakdown (problem, timing, money, moat, distribution) and top risks" />
+                    <Locked
+                      id={free.id}
+                      price={price}
+                      charge={charge}
+                      inline
+                      title="5-pillar breakdown and top risks"
+                      detail="Problem, timing, money, moat, distribution, and the 3 biggest business risks."
+                    />
                   </div>
                 </div>
               ) : (
-                <Locked id={free.id} price={price} charge={charge} rows={3} label="Idea score, the hard question and top risks" />
+                <Locked
+                  id={free.id}
+                  price={price}
+                  charge={charge}
+                  title="Full business & idea roast"
+                  detail="Problem, timing, money, moat, distribution, the investor question, and top risks."
+                />
               )}
             </section>
           )}
@@ -514,34 +541,25 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                           ))}
                         </dl>
                       ) : !unlocked ? (
-                        <div className="mt-4 grid gap-px overflow-hidden rounded-md border border-line bg-line md:grid-cols-3" aria-hidden="true">
-                          {["They do better", "Where you win", "Steal this"].map((k) => (
-                            <div key={k} className="bg-white p-3.5">
-                              <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
-                                <Lock size={10} /> {k}
-                              </p>
-                              <div className="mt-2 space-y-1.5">
-                                <div className="shimmer h-2.5 w-11/12 rounded-sm" />
-                                <div className="shimmer h-2.5 w-8/12 rounded-sm" />
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                        <p className="mt-3 flex items-center gap-1.5 rounded-md border border-line bg-[#fafbfc] px-3 py-2 text-[12.5px] text-muted">
+                          <Lock size={12} className="shrink-0 text-faint" aria-hidden="true" />
+                          <span>Full teardown (why they&apos;re winning, what they do better, where you win, what to steal)</span>
+                        </p>
                       ) : null}
                     </div>
                   );
                 })}
                 {!unlocked && free.competitors.length > (free.firstComparison ? 1 : 0) && (
-                  <div className="flex flex-col items-start justify-between gap-3 bg-[#fafbfc] px-5 py-4 sm:flex-row sm:items-center">
-                    <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-                      <Lock size={13} aria-hidden="true" />
-                      {(() => {
-                        const lockedCount = free.competitors.length - (free.firstComparison ? 1 : 0);
-                        return `${lockedCount} more competitor teardown${lockedCount === 1 ? "" : "s"} in the full report`;
-                      })()}
-                    </p>
-                    <UnlockButton id={free.id} price={price} charge={charge} label={`Unlock · ${price}`} />
-                  </div>
+                  <Locked
+                    id={free.id}
+                    price={price}
+                    charge={charge}
+                    inline
+                    title={(() => {
+                      const lockedCount = free.competitors.length - (free.firstComparison ? 1 : 0);
+                      return `${lockedCount} more competitor teardown${lockedCount === 1 ? "" : "s"}`;
+                    })()}
+                  />
                 )}
               </div>
             ) : (
@@ -636,7 +654,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   )}
                 </div>
               ) : (
-                <Locked id={free.id} price={price} charge={charge} rows={3} label={`${free.teasers.gaps} features they have that you don't`} />
+                <Locked
+                  id={free.id}
+                  price={price}
+                  charge={charge}
+                  title={`${free.teasers.gaps} feature gap${free.teasers.gaps === 1 ? "" : "s"}${compNames.length ? ` vs ${compNames.slice(0, 3).join(", ")}` : ""}`}
+                  detail="Features you offer, what only you have, and why each missing feature matters to buyers."
+                />
               )}
             </section>
           )}
@@ -671,7 +695,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   <p className="mt-2 text-[12px] text-faint">Based on public reporting about these companies. Verify before citing.</p>
                 </>
               ) : (
-                <Locked id={free.id} price={price} charge={charge} rows={2} label={`${free.teasers.graveyard} failed startups and what killed them`} />
+                <Locked
+                  id={free.id}
+                  price={price}
+                  charge={charge}
+                  title={`${free.teasers.graveyard} failed startup${free.teasers.graveyard === 1 ? "" : "s"} in ${free.category || "your space"}`}
+                  detail="What they built, why they shut down, and the mistake not to repeat."
+                />
               )}
             </section>
           )}
@@ -714,7 +744,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 })}
               </div>
             ) : (
-              <Locked id={free.id} price={price} charge={charge} rows={4} label="Four scores with every issue and fix" />
+              <Locked
+                id={free.id}
+                price={price}
+                charge={charge}
+                title={`Full breakdown for Design (${free.freeScores.design.score}), Trust (${free.freeScores.trust.score}), Positioning (${free.freeScores.positioning.score}) & Revenue (${free.freeScores.revenue.score})`}
+                detail="Every specific issue backed by page evidence and step-by-step fixes to ship this week."
+              />
             )}
           </section>
 
@@ -746,7 +782,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 </ol>
               </div>
             ) : (
-              <Locked id={free.id} price={price} charge={charge} rows={4} label="5 to 7 moves, ranked by impact" />
+              <Locked
+                id={free.id}
+                price={price}
+                charge={charge}
+                title={`5 to 7 prioritized growth moves for ${free.domain}`}
+                detail="Ranked by impact and effort, tailored to your page and competitors."
+              />
             )}
           </section>
 
@@ -795,7 +837,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 <p className="border-t border-line bg-[#fafbfc] px-6 py-4 text-center text-[14px] font-medium text-ink">{full.rewrite.closingLine}</p>
               </div>
             ) : (
-              <Locked id={free.id} price={price} charge={charge} rows={3} label="A new hero you can paste today" />
+              <Locked
+                id={free.id}
+                price={price}
+                charge={charge}
+                title={`Copy-paste hero rewrite for ${free.domain}`}
+                detail="New headline, subheadline, primary & secondary CTAs, 3 value props, proof line, and closing CTA."
+              />
             )}
           </section>
 
