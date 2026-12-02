@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { accessCookieName, isValidKey } from "@/lib/access";
 import { chargeLabel } from "@/lib/pricing";
-import { listRechecks } from "@/lib/recheck";
+import { getRecheck, listRechecks } from "@/lib/recheck";
 import { getReport } from "@/lib/reports";
 import { configuredSiteUrl, PRICE_LABEL, X_HANDLE } from "@/lib/site";
 import { toFreeReport } from "@/lib/types";
@@ -29,12 +29,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const r = await getReport(id);
   if (!r) return { title: "Roast not found" };
-  const title = `${r.domain} got roasted: ${r.overall}/100`;
+  const history = await listRechecks(id).catch(() => []);
+  const last = history[history.length - 1];
+  const passedJump = last?.allClear && last.overall > r.overall;
+  const title = passedJump
+    ? `Fixed! ${r.domain} went ${r.overall} → ${last.overall}/100`
+    : `${r.domain} got roasted: ${r.overall}/100`;
+  const cardImg = `/api/card/${r.id}${last ? `?v=${last.id}` : ""}`;
   return {
     title,
     description: r.roast,
-    openGraph: { title, description: r.roast, images: [{ url: `/api/card/${r.id}`, width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image", title, description: r.roast, images: [`/api/card/${r.id}`] },
+    openGraph: { title, description: r.roast, images: [{ url: cardImg, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title, description: r.roast, images: [cardImg] },
     robots: { index: false },
   };
 }
@@ -53,12 +59,25 @@ export default async function ReportPage({ params, searchParams }: Props) {
   const unlocked = !!key;
   const history = await listRechecks(id).catch(() => []);
   const last = history[history.length - 1];
+  const latestRecheck = last ? await getRecheck(last.id).catch(() => null) : null;
+  const latestScore = latestRecheck
+    ? {
+        overall: latestRecheck.after.overall,
+        scores: latestRecheck.after.scores,
+        date: fmt(latestRecheck.createdAt),
+      }
+    : undefined;
   // Only the price this visitor can buy next: the report, or (once unlocked) a fix check.
   const charge = await chargeLabel(unlocked ? "recheck" : "report");
 
   const base = await origin();
   const shareUrl = `${base}/r/${report.id}`;
-  const tweet = `${report.domain} just got roasted: ${report.overall}/100\n\n“${report.roast}”\n\n${X_HANDLE ? `via @${X_HANDLE} ` : ""}`;
+  const tweet =
+    latestRecheck && latestRecheck.allClear && latestRecheck.after.overall > report.overall
+      ? `Fixed! ${report.domain} jumped from ${report.overall} → ${latestRecheck.after.overall}/100 after clearing every finding from our roast.\n\n${X_HANDLE ? `via @${X_HANDLE} ` : ""}`
+      : latestRecheck && latestRecheck.after.overall > report.overall
+        ? `${report.domain} improved from ${report.overall} → ${latestRecheck.after.overall}/100 after fixing our roast findings.\n\n${X_HANDLE ? `via @${X_HANDLE} ` : ""}`
+        : `${report.domain} just got roasted: ${report.overall}/100\n\n“${report.roast}”\n\n${X_HANDLE ? `via @${X_HANDLE} ` : ""}`;
 
   const notice =
     sp.welcome === "1" && unlocked ? (
@@ -84,11 +103,12 @@ export default async function ReportPage({ params, searchParams }: Props) {
         charge={unlocked ? null : charge}
         shareUrl={shareUrl}
         tweet={tweet}
-        cardUrl={`/api/card/${report.id}`}
+        cardUrl={`/api/card/${report.id}${last ? `?v=${last.id}` : ""}`}
         pdfUrl={key ? `/api/report/${report.id}/pdf?k=${key}` : undefined}
         privateUrl={key ? `${shareUrl}?k=${key}` : undefined}
         notice={notice}
         upToDateSince={last?.allClear ? fmt(last.createdAt) : undefined}
+        latestScore={latestScore}
         fixCheck={
           key ? (
             <FixCheckPanel

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
+import { getRecheck, upToDate } from "@/lib/recheck";
 import { getReport } from "@/lib/reports";
 import { scoreColor, watermarkHost } from "@/lib/site";
 import { SCORE_KEYS, type ScoreKey } from "@/lib/types";
@@ -76,7 +77,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!r) return new Response("Not found", { status: 404 });
 
   const host = watermarkHost(req);
-  const color = scoreColor(r.overall);
+  const passed = await upToDate(r.id).catch(() => null);
+  const fixRecheck = passed ? await getRecheck(passed.id).catch(() => null) : null;
+  const glowUp = !!(fixRecheck && fixRecheck.allClear);
+  const afterOverall = glowUp ? Math.max(r.overall, fixRecheck.after.overall) : r.overall;
+  const overallGain = afterOverall - r.overall;
+
+  const color = scoreColor(afterOverall);
   const verdict = r.verdict.length > 56 ? r.verdict.slice(0, 53).trimEnd() + "…" : r.verdict;
   const roast = r.roast.length > 148 ? r.roast.slice(0, 145).trimEnd() + "…" : r.roast;
   const firstBlindSpot = r.blindSpots?.[0]?.title
@@ -84,9 +91,18 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       ? r.blindSpots[0].title.slice(0, 65).trimEnd() + "…"
       : r.blindSpots[0].title
     : null;
-  const subScores = SCORE_KEYS.map((k) => ({ key: k, label: SHORT_LABEL[k], score: r.scores[k].score }));
+  const subScores = SCORE_KEYS.map((k) => {
+    const before = r.scores[k].score;
+    const after = glowUp ? Math.max(before, fixRecheck.after.scores[k]) : before;
+    return { key: k, label: SHORT_LABEL[k], score: after, delta: after - before };
+  });
   const lowestSub = [...subScores].sort((a, b) => a.score - b.score)[0];
-  const leakKey = lowestSub && lowestSub.score < 70 ? lowestSub.key : null;
+  const leakKey = !glowUp && lowestSub && lowestSub.score < 70 ? lowestSub.key : null;
+  const fixedCount = glowUp ? fixRecheck.items.filter((i) => i.status === "fixed").length : 0;
+  const totalCount = glowUp ? fixRecheck.items.length : 0;
+  const fixedDate = glowUp
+    ? new Date(fixRecheck.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : "";
   const download = new URL(req.url).searchParams.get("download") === "1";
 
   const img = new ImageResponse(
@@ -97,7 +113,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
           height: "100%",
           display: "flex",
           position: "relative",
-          background: "linear-gradient(180deg, #6a9fe6 0%, #8cb8ef 45%, #c9ddf6 100%)",
+          background: glowUp
+            ? "linear-gradient(180deg, #4c8ee4 0%, #7bb5ee 48%, #c7e8dc 100%)"
+            : "linear-gradient(180deg, #6a9fe6 0%, #8cb8ef 45%, #c9ddf6 100%)",
           fontFamily: "Inter",
         }}
       >
@@ -110,11 +128,37 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "36px 56px 28px 56px", width: "100%", height: "100%" }}>
           {/* top bar */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-            <div style={{ display: "flex", alignItems: "center", fontSize: 24, color: "rgba(14,17,22,0.75)", fontWeight: 600 }}>
-              <div style={{ display: "flex", width: 13, height: 13, borderRadius: 7, background: "#ff5a1f", marginRight: 11 }} />
-              {r.domain} got roasted
+            <div style={{ display: "flex", alignItems: "center", fontSize: 24, color: "rgba(14,17,22,0.78)", fontWeight: 600 }}>
+              <div
+                style={{
+                  display: "flex",
+                  width: 13,
+                  height: 13,
+                  borderRadius: 7,
+                  background: glowUp ? "#12b76a" : "#ff5a1f",
+                  marginRight: 11,
+                }}
+              />
+              {glowUp ? `${r.domain} fixed their roast` : `${r.domain} got roasted`}
             </div>
-            {r.category ? (
+            {glowUp ? (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  background: "#ecfdf3",
+                  border: "1.5px solid #abefc6",
+                  color: "#067647",
+                  fontSize: 16,
+                  fontWeight: 800,
+                  letterSpacing: 0.6,
+                  padding: "6px 15px",
+                  borderRadius: 999,
+                }}
+              >
+                FIXED &amp; VERIFIED
+              </div>
+            ) : r.category ? (
               <div
                 style={{
                   display: "flex",
@@ -147,17 +191,51 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
           >
             {/* upper verdict + score */}
             <div style={{ display: "flex", padding: "30px 40px 26px 40px", alignItems: "center" }}>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 204, marginRight: 34 }}>
-                <div style={{ display: "flex", fontSize: 126, fontWeight: 800, color, lineHeight: 1, letterSpacing: -5 }}>{r.overall}</div>
-                <div style={{ display: "flex", fontSize: 20, color: "#98a1b0", marginTop: 6 }}>out of 100</div>
-              </div>
+              {glowUp ? (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 256, marginRight: 32 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      background: "#ecfdf3",
+                      border: "1px solid #abefc6",
+                      color: "#067647",
+                      fontSize: 14,
+                      fontWeight: 800,
+                      letterSpacing: 0.6,
+                      padding: "4px 12px",
+                      borderRadius: 999,
+                      marginBottom: 10,
+                    }}
+                  >
+                    {overallGain > 0 ? `UP +${overallGain} POINTS` : "ALL CLEAR"}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "baseline" }}>
+                    <div style={{ display: "flex", fontSize: 42, fontWeight: 700, color: "#98a1b0", lineHeight: 1 }}>{r.overall}</div>
+                    <div style={{ display: "flex", fontSize: 34, fontWeight: 700, color: "#12b76a", marginLeft: 10, marginRight: 10 }}>→</div>
+                    <div style={{ display: "flex", fontSize: 96, fontWeight: 800, color, lineHeight: 1, letterSpacing: -4 }}>{afterOverall}</div>
+                  </div>
+                  <div style={{ display: "flex", fontSize: 19, color: "#5b6474", marginTop: 6 }}>out of 100</div>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 204, marginRight: 34 }}>
+                  <div style={{ display: "flex", fontSize: 126, fontWeight: 800, color, lineHeight: 1, letterSpacing: -5 }}>{r.overall}</div>
+                  <div style={{ display: "flex", fontSize: 20, color: "#98a1b0", marginTop: 6 }}>out of 100</div>
+                </div>
+              )}
+
               <div style={{ display: "flex", flexDirection: "column", flex: 1, borderLeft: "2px solid #e6e9ef", paddingLeft: 34 }}>
-                <div style={{ display: "flex", fontSize: 34, fontWeight: 800, color: "#0e1116", letterSpacing: -0.8, lineHeight: 1.12 }}>{verdict}</div>
-                <div style={{ display: "flex", fontSize: 22, color: "#30363f", marginTop: 14, lineHeight: 1.38 }}>“{roast}”</div>
+                <div style={{ display: "flex", fontSize: 36, fontWeight: 800, color: "#0e1116", letterSpacing: -0.8, lineHeight: 1.12 }}>
+                  {glowUp ? `Fixed! ${r.overall} → ${afterOverall}/100` : verdict}
+                </div>
+                <div style={{ display: "flex", fontSize: 22, color: "#30363f", marginTop: 14, lineHeight: 1.38 }}>
+                  {glowUp
+                    ? `${r.domain} cleared its Fix Check on ${fixedDate} — up from “${verdict}”.`
+                    : `“${roast}”`}
+                </div>
               </div>
             </div>
 
-            {/* bottom strip: 4 sub-score pills + #1 blind spot teaser */}
+            {/* bottom strip: 4 sub-score pills + blind spot / fix check verified banner */}
             <div
               style={{
                 display: "flex",
@@ -180,28 +258,44 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
                         background: isLeak ? "#fffbfa" : "#ffffff",
                         border: isLeak ? "1.5px solid #fecdca" : "1.5px solid #e6e9ef",
                         borderRadius: 999,
-                        padding: "7px 16px",
-                        marginRight: idx < subScores.length - 1 ? 12 : 0,
+                        padding: "7px 15px",
+                        marginRight: idx < subScores.length - 1 ? 10 : 0,
                       }}
                     >
                       <div style={{ display: "flex", width: 9, height: 9, borderRadius: 5, background: c, marginRight: 8 }} />
-                      <div style={{ display: "flex", fontSize: 17, fontWeight: 600, color: isLeak ? "#b42318" : "#5b6474", marginRight: 8 }}>
+                      <div style={{ display: "flex", fontSize: 16, fontWeight: 600, color: isLeak ? "#b42318" : "#5b6474", marginRight: 7 }}>
                         {s.label}
                       </div>
-                      <div style={{ display: "flex", fontSize: 19, fontWeight: 800, color: c }}>{s.score}</div>
+                      <div style={{ display: "flex", fontSize: 18, fontWeight: 800, color: c }}>{s.score}</div>
+                      {s.delta > 0 && (
+                        <div
+                          style={{
+                            display: "flex",
+                            marginLeft: 7,
+                            background: "#ecfdf3",
+                            color: "#067647",
+                            fontSize: 14,
+                            fontWeight: 800,
+                            padding: "2px 7px",
+                            borderRadius: 999,
+                          }}
+                        >
+                          +{s.delta}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
 
-              {firstBlindSpot && (
+              {glowUp ? (
                 <div style={{ display: "flex", alignItems: "center", marginTop: 14 }}>
                   <div
                     style={{
                       display: "flex",
-                      background: "#fef3f2",
-                      border: "1px solid #fecdca",
-                      color: "#b42318",
+                      background: "#ecfdf3",
+                      border: "1px solid #abefc6",
+                      color: "#067647",
                       fontSize: 13,
                       fontWeight: 800,
                       letterSpacing: 0.8,
@@ -210,10 +304,36 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
                       marginRight: 12,
                     }}
                   >
-                    BLIND SPOT #1
+                    FIX CHECK PASSED
                   </div>
-                  <div style={{ display: "flex", fontSize: 19, fontWeight: 600, color: "#0e1116" }}>{firstBlindSpot}</div>
+                  <div style={{ display: "flex", fontSize: 19, fontWeight: 600, color: "#0e1116" }}>
+                    {totalCount > 0
+                      ? `${fixedCount} of ${totalCount} original findings verified fixed`
+                      : `Verified up to date on ${fixedDate}`}
+                  </div>
                 </div>
+              ) : (
+                firstBlindSpot && (
+                  <div style={{ display: "flex", alignItems: "center", marginTop: 14 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        background: "#fef3f2",
+                        border: "1px solid #fecdca",
+                        color: "#b42318",
+                        fontSize: 13,
+                        fontWeight: 800,
+                        letterSpacing: 0.8,
+                        padding: "5px 10px",
+                        borderRadius: 6,
+                        marginRight: 12,
+                      }}
+                    >
+                      BLIND SPOT #1
+                    </div>
+                    <div style={{ display: "flex", fontSize: 19, fontWeight: 600, color: "#0e1116" }}>{firstBlindSpot}</div>
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -221,7 +341,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
           {/* footer row + watermark */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
             <div style={{ display: "flex", fontSize: 19, fontWeight: 600, color: "rgba(14,17,22,0.68)" }}>
-              Full teardown, competitor gaps &amp; hero rewrite →
+              {glowUp ? "See the before & after landing page teardown →" : "Full teardown, competitor gaps & hero rewrite →"}
             </div>
             <div
               style={{
@@ -235,7 +355,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
                 borderRadius: 999,
               }}
             >
-              <div style={{ display: "flex", width: 11, height: 11, borderRadius: 6, background: "#ff5a1f", marginRight: 10 }} />
+              <div style={{ display: "flex", width: 11, height: 11, borderRadius: 6, background: glowUp ? "#12b76a" : "#ff5a1f", marginRight: 10 }} />
               Roast yours at {host}
             </div>
           </div>
@@ -246,7 +366,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   );
 
   const headers = new Headers(img.headers);
-  headers.set("Cache-Control", "public, max-age=3600, s-maxage=86400");
+  headers.set("Cache-Control", "public, max-age=300, s-maxage=600");
   const safeDomain = r.domain.replace(/[^a-z0-9.-]/gi, "-");
   if (download) headers.set("Content-Disposition", `attachment; filename="roast-${safeDomain}.png"`);
   return new Response(img.body, { status: 200, headers });

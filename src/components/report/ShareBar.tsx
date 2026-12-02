@@ -32,7 +32,7 @@ export function ShareBar({ shareUrl, tweet, cardUrl }: { shareUrl: string; tweet
         {copied ? "Copied" : "Copy link"}
       </button>
       {cardUrl && (
-        <a href={`${cardUrl}?download=1`} className={btn}>
+        <a href={`${cardUrl}${cardUrl.includes("?") ? "&" : "?"}download=1`} className={btn}>
           <Download size={13} /> Card
         </a>
       )}

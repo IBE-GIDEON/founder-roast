@@ -28,7 +28,7 @@ import {
 import { Logo } from "@/components/Brand";
 import { ScoreRing } from "@/components/ScoreRing";
 import { scoreColor } from "@/lib/site";
-import { SCORE_KEYS, SCORE_META, type FreeReport, type Report } from "@/lib/types";
+import { SCORE_KEYS, SCORE_META, type FreeReport, type Report, type ScoreKey } from "@/lib/types";
 import { EmailCapture } from "./EmailCapture";
 import { RestoreAccess } from "./RestoreAccess";
 import { RewriteCard } from "./RewriteCard";
@@ -51,6 +51,8 @@ type Props = {
   fixCheck?: React.ReactNode;
   /** Set when the site passed its last fix check. */
   upToDateSince?: string;
+  /** Latest Fix Check scores, used to show before → after score gains in Overview. */
+  latestScore?: { overall: number; scores: Record<ScoreKey, number>; date: string };
 };
 
 const NAV = [
@@ -148,20 +150,27 @@ function Locked({
   );
 }
 
-export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl, pdfUrl, privateUrl, notice, fixCheck, upToDateSince }: Props) {
+export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl, pdfUrl, privateUrl, notice, fixCheck, upToDateSince, latestScore }: Props) {
   const unlocked = !!full;
   const date = new Date(free.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const compNames = free.competitors.map((c) => c.name);
+  const overallImproved = !!latestScore && latestScore.overall > free.overall;
+  const displayedOverall = overallImproved ? latestScore!.overall : free.overall;
   const metrics = [
     ...(free.freeScores.idea
-      ? [{ key: "idea", label: "Idea", score: free.freeScores.idea.score, hook: free.freeScores.idea.hook }]
+      ? [{ key: "idea", label: "Idea", score: free.freeScores.idea.score, delta: 0, hook: free.freeScores.idea.hook }]
       : []),
-    ...SCORE_KEYS.map((k) => ({
-      key: k,
-      label: SCORE_META[k].label,
-      score: free.freeScores[k].score,
-      hook: free.freeScores[k].hook,
-    })),
+    ...SCORE_KEYS.map((k) => {
+      const baseScore = free.freeScores[k].score;
+      const updated = latestScore ? Math.max(baseScore, latestScore.scores[k]) : baseScore;
+      return {
+        key: k,
+        label: SCORE_META[k].label,
+        score: updated,
+        delta: updated - baseScore,
+        hook: free.freeScores[k].hook,
+      };
+    }),
   ];
   const rankedLeaks = [...metrics].sort((a, b) => a.score - b.score);
   const biggestLeak = rankedLeaks[0] && rankedLeaks[0].score < 70 ? rankedLeaks[0] : null;
@@ -297,8 +306,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   <p className="mt-1.5 text-[14px] text-muted">{free.oneLiner}</p>
                   <blockquote className="mt-5 border-l-2 border-ink pl-4 text-[15px] leading-relaxed text-ink-2">{free.roast}</blockquote>
                 </div>
-                <div className="flex shrink-0 justify-center md:w-[180px] md:border-l md:border-line md:pl-8">
-                  <ScoreRing score={free.overall} size={136} stroke={8} label="overall" />
+                <div className="flex shrink-0 flex-col items-center justify-center md:w-[196px] md:border-l md:border-line md:pl-8">
+                  <ScoreRing score={displayedOverall} size={136} stroke={8} label={overallImproved ? "updated" : "overall"} />
+                  {overallImproved && latestScore && (
+                    <span className="mt-2.5 inline-flex items-center rounded-full bg-[#ecfdf3] px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-[#067647] ring-1 ring-inset ring-[#abefc6]">
+                      {`Up from ${free.overall} → ${latestScore.overall}`}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -324,6 +338,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                             {m.score}
                           </span>
                           <span className="text-[12px] text-faint">/100</span>
+                          {m.delta > 0 && (
+                            <span className="ml-1 inline-flex items-center rounded bg-[#ecfdf3] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-[#067647] ring-1 ring-inset ring-[#abefc6]">
+                              {`+${m.delta}`}
+                            </span>
+                          )}
                         </div>
                         {m.hook && <p className={`mt-1.5 text-[12.5px] leading-snug ${isLeak ? "font-medium text-ink" : "text-muted"}`}>{m.hook}</p>}
                       </dd>
