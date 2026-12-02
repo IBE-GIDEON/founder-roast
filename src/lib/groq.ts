@@ -1,4 +1,5 @@
 import "server-only";
+import type { VisualAudit } from "./types";
 
 /**
  * LLM client built for Groq's free tier.
@@ -15,6 +16,7 @@ export class AnalyzeError extends Error {}
 
 export const groqEnabled = () => !!process.env.GROQ_API_KEY;
 export const aiEnabled = () => groqEnabled() || !!extra();
+export const visionEnabled = () => !!(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY);
 
 export const MODELS = {
   /** Landing-page roast: the sharpest model. */
@@ -23,6 +25,8 @@ export const MODELS = {
   fast: process.env.GROQ_FAST_MODEL || "openai/gpt-oss-20b",
   /** Business roast (idea, features, graveyard): its own free bucket. */
   strategy: process.env.GROQ_STRATEGY_MODEL || "qwen/qwen3.8-27b",
+  /** Visual inspection of desktop/mobile screenshots (Groq multimodal fallback). */
+  vision: process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
 };
 
 const ALL_GROQ = [...new Set([MODELS.main, MODELS.strategy, MODELS.fast])];
@@ -57,17 +61,20 @@ function extra(): { provider: Provider; model: string } | null {
 
 export const secondEngine = () => extra()?.provider.name ?? null;
 
+type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
 type CallResult = { ok: true; content: string } | { ok: false; status: number; error: string; retryAfter: number };
 
 async function call(
   p: Provider,
   model: string,
   system: string,
-  user: string,
+  user: string | ContentPart[],
   temperature: number,
   effort: "low" | "medium" | "high",
   maxTokens: number,
   timeoutMs: number,
+  jsonMode = true,
 ): Promise<CallResult> {
   const body: Record<string, unknown> = {
     model,
@@ -77,8 +84,8 @@ async function call(
     ],
     temperature,
     max_completion_tokens: maxTokens,
-    response_format: { type: "json_object" },
   };
+  if (jsonMode) body.response_format = { type: "json_object" };
   if (/gpt-oss/.test(model) && p.name !== "gemini") body.reasoning_effort = model.includes("20b") && effort !== "low" ? "low" : effort;
   if (p.name === "groq" && model.startsWith("qwen/")) body.reasoning_format = "hidden";
 
@@ -186,4 +193,121 @@ export async function groqJSON<T = Record<string, unknown>>(
     await sleep(wait);
   }
   throw new AnalyzeError("The roaster is busy right now. Try again in a minute.");
+}
+
+// ── Vision analysis (desktop + mobile above-the-fold inspection) ─────
+
+export interface VisionImage {
+  mimeType: string;
+  base64: string;
+}
+
+const VISION_SYSTEM = `You are a blunt, conversion-focused product designer inspecting above-the-fold screenshots of a startup landing page.
+Describe ONLY what is visually observable in the provided desktop (1440×900) and/or mobile (390×844) screenshots: visual hierarchy, contrast, hero clarity, whether the actual product is visible, whether the primary call-to-action button is visible without scrolling, layout crowding, clipping, overflow, and mobile legibility.
+Never invent copy or elements you cannot see. Be sharp, specific, and concrete — no generic design platitudes.
+
+Return ONLY a JSON object with exactly this shape:
+{
+  "aboveFoldVerdict": "1-2 sharp sentences summarizing what a first-time visitor actually sees above the fold on desktop and mobile (max 280 chars)",
+  "ctaVisibleWithoutScroll": true,
+  "mobileIssues": ["2-4 specific visual or layout problems seen on the 390x844 mobile screenshot; return [] only if mobile looks genuinely clean"],
+  "visualFixes": ["3-4 concrete visual/layout changes grounded directly in what you see in the screenshots"]
+}`;
+
+function sanitizeVisualAudit(raw: Record<string, unknown>): VisualAudit | null {
+  const verdict = typeof raw.aboveFoldVerdict === "string" ? raw.aboveFoldVerdict.replace(/\s+/g, " ").trim().slice(0, 320) : "";
+  if (!verdict) return null;
+
+  const ctaRaw = raw.ctaVisibleWithoutScroll;
+  const ctaVisibleWithoutScroll =
+    typeof ctaRaw === "boolean" ? ctaRaw : typeof ctaRaw === "string" ? ctaRaw.trim().toLowerCase() === "true" : false;
+
+  const cleanList = (v: unknown, max: number) =>
+    Array.isArray(v)
+      ? v
+          .map((item) => (typeof item === "string" ? item.replace(/\s+/g, " ").trim().slice(0, 240) : ""))
+          .filter(Boolean)
+          .slice(0, max)
+      : [];
+
+  return {
+    aboveFoldVerdict: verdict,
+    ctaVisibleWithoutScroll,
+    mobileIssues: cleanList(raw.mobileIssues, 5),
+    visualFixes: cleanList(raw.visualFixes, 5),
+  };
+}
+
+/**
+ * Inspects desktop (1440×900) and mobile (390×844) above-the-fold screenshots using Gemini vision
+ * (via GEMINI_API_KEY) or a Groq multimodal model (via GROQ_API_KEY). Fails gracefully to null.
+ */
+export async function analyzeVisuals(
+  images: { desktop?: VisionImage | null; mobile?: VisionImage | null },
+  ctx: { domain: string; h1?: string; primaryCta?: string },
+): Promise<VisualAudit | null> {
+  if (!images.desktop && !images.mobile) return null;
+  if (!visionEnabled()) return null;
+
+  const attempts: { p: Provider; model: string }[] = [];
+  if (process.env.GEMINI_API_KEY) {
+    attempts.push({
+      p: { name: "gemini", url: GEMINI_URL, key: process.env.GEMINI_API_KEY },
+      model: process.env.GEMINI_VISION_MODEL || process.env.GEMINI_MODEL || "gemini-flash-lite-latest",
+    });
+  }
+  if (process.env.GROQ_API_KEY) {
+    attempts.push({ p: groq(), model: MODELS.vision });
+    const altGroqVision = "meta-llama/llama-4-maverick-17b-128e-instruct";
+    if (MODELS.vision !== altGroqVision) attempts.push({ p: groq(), model: altGroqVision });
+  }
+
+  const imageLabels: string[] = [];
+  if (images.desktop) imageLabels.push(`Image ${imageLabels.length + 1}: Desktop above-the-fold (1440×900)`);
+  if (images.mobile) imageLabels.push(`Image ${imageLabels.length + 1}: Mobile above-the-fold (390×844)`);
+
+  const parts: ContentPart[] = [
+    {
+      type: "text",
+      text: [
+        `Inspect the rendered above-the-fold landing page screenshots for ${ctx.domain}.`,
+        ctx.h1 ? `Crawled H1 (reference only): "${ctx.h1.slice(0, 120)}"` : "",
+        ctx.primaryCta ? `Crawled primary CTA text (reference only): "${ctx.primaryCta.slice(0, 60)}"` : "",
+        imageLabels.join(" | "),
+        "Return strict JSON only matching the requested schema.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    },
+  ];
+  if (images.desktop) {
+    parts.push({ type: "image_url", image_url: { url: `data:${images.desktop.mimeType};base64,${images.desktop.base64}` } });
+  }
+  if (images.mobile) {
+    parts.push({ type: "image_url", image_url: { url: `data:${images.mobile.mimeType};base64,${images.mobile.base64}` } });
+  }
+
+  for (const { p, model } of attempts) {
+    let res = await call(p, model, VISION_SYSTEM, parts, 0.3, "low", 1400, 35_000, true);
+    // Some multimodal endpoints reject response_format alongside images; retry once in plain prompt-JSON mode.
+    if (!res.ok && res.status === 400) {
+      res = await call(p, model, VISION_SYSTEM, parts, 0.3, "low", 1400, 35_000, false);
+    }
+    if (res.ok) {
+      try {
+        const parsed = parseJSON<Record<string, unknown>>(res.content);
+        const audit = sanitizeVisualAudit(parsed);
+        if (audit) {
+          console.info("[vision] ok", p.name, model);
+          return audit;
+        }
+      } catch {
+        console.warn("[vision]", p.name, model, "invalid JSON");
+        continue;
+      }
+    } else {
+      console.warn("[vision]", p.name, model, res.status, res.error.slice(0, 200));
+    }
+  }
+  return null;
 }

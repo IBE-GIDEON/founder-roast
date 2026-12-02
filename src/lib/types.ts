@@ -139,6 +139,20 @@ export interface SiteSummary {
   pagesCrawled: string[];
 }
 
+/** Captured above-the-fold hero screenshots (desktop 1440x900 & mobile 390x844). */
+export interface Screenshots {
+  desktopUrl?: string;
+  mobileUrl?: string;
+}
+
+/** Paid: findings from visually inspecting the rendered desktop & mobile hero screenshots. */
+export interface VisualAudit {
+  aboveFoldVerdict: string;
+  ctaVisibleWithoutScroll: boolean;
+  mobileIssues: string[];
+  visualFixes: string[];
+}
+
 export interface Report {
   id: string;
   url: string;
@@ -166,6 +180,8 @@ export interface Report {
   features?: FeatureMap | null;
   graveyard?: FailedStartup[];
   categoryTraps?: CategoryTrap[];
+  screenshots?: Screenshots;
+  visualAudit?: VisualAudit | null;
 }
 
 export interface ScoreHook {
@@ -199,6 +215,7 @@ export type FreeReport = Pick<
   | "competitors"
   | "trace"
   | "selfSignals"
+  | "screenshots"
 > & {
   freeScores: FreeScores;
   firstBlindSpot: BlindSpot | null;
@@ -206,7 +223,7 @@ export type FreeReport = Pick<
   firstComparison: CompetitorInsight | null;
   ideaPreview: { verdict: string; hardQuestion: string } | null;
   /** Counts only, so the free view can say what's inside without giving it away. */
-  teasers: { hasIdea: boolean; gaps: number; graveyard: number; traps: number };
+  teasers: { hasIdea: boolean; gaps: number; graveyard: number; traps: number; hasVisualAudit?: boolean };
 };
 
 function fallbackHook(summary: string): string {
@@ -247,6 +264,14 @@ export function toFreeReport(r: Report): FreeReport {
     competitors: r.competitors ?? [],
     trace: r.trace ?? [],
     selfSignals: r.selfSignals,
+    ...(r.screenshots && (r.screenshots.desktopUrl || r.screenshots.mobileUrl)
+      ? {
+          screenshots: {
+            ...(r.screenshots.desktopUrl ? { desktopUrl: r.screenshots.desktopUrl } : {}),
+            ...(r.screenshots.mobileUrl ? { mobileUrl: r.screenshots.mobileUrl } : {}),
+          },
+        }
+      : {}),
     freeScores: {
       idea: r.idea ? { score: r.idea.score, hook: r.idea.verdict } : null,
       design: toScoreHook(r.scores.design),
@@ -273,6 +298,7 @@ export function toFreeReport(r: Report): FreeReport {
       gaps: r.features?.gaps.length ?? 0,
       graveyard: r.graveyard?.length ?? 0,
       traps: r.categoryTraps?.length ?? 0,
+      hasVisualAudit: !!r.visualAudit,
     },
   };
 }

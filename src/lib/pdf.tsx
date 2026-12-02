@@ -297,6 +297,27 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
         </Text>
         <Text style={s.eyebrow}>Part 4</Text>
         <Text style={[s.h2, { marginBottom: 18 }]}>The four scores</Text>
+        {r.visualAudit && (
+          <View style={s.growth} wrap={false}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <Text style={{ fontSize: 12.5, fontFamily: "Helvetica-Bold" }}>Visual inspection (1440x900 &amp; 390x844)</Text>
+              <Text style={s.pill}>CTA above fold: {r.visualAudit.ctaVisibleWithoutScroll ? "Yes" : "No"}</Text>
+            </View>
+            <Text style={s.p}>{safePdfText(r.visualAudit.aboveFoldVerdict)}</Text>
+            {(r.visualAudit.mobileIssues.length > 0 || r.visualAudit.visualFixes.length > 0) && (
+              <View style={{ flexDirection: "row", gap: 16 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.h3}>Mobile issues</Text>
+                  <Bullets items={r.visualAudit.mobileIssues.length ? r.visualAudit.mobileIssues : ["No major layout issues spotted on mobile."]} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.h3}>Visual fixes</Text>
+                  <Bullets items={r.visualAudit.visualFixes} />
+                </View>
+              </View>
+            )}
+          </View>
+        )}
         {SCORE_KEYS.map((k) => {
           const sc = r.scores[k];
           return (

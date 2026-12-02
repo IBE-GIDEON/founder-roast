@@ -2,11 +2,12 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { analyze, companyName } from "./analyze";
 import { guessMarket, readCompetitor, sameMarket, signalsOf, type CompetitorRead } from "./competitors";
-import { aiEnabled } from "./groq";
+import { aiEnabled, analyzeVisuals } from "./groq";
+import { captureScreenshots, persistScreenshots, screenshotEnabled } from "./screenshot";
 import { strategize } from "./strategy";
 import { cacheKeyFor, crawlSite, normalizeUrl } from "./crawl";
 import { getJSON, setJSON, store } from "./store";
-import { logoFor, type Report, type TraceLine } from "./types";
+import { logoFor, type Report, type TraceLine, type VisualAudit } from "./types";
 
 const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /**
@@ -127,6 +128,11 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   );
   if (crawl.renderedText) step("Rendering JavaScript content", "info", "Raw HTML was thin, so we read the rendered page");
 
+  // Capture desktop (1440×900) and mobile (390×844) above-the-fold screenshots in parallel with market discovery.
+  const canScreenshot = screenshotEnabled();
+  const capturePromise = canScreenshot ? captureScreenshots(h.url) : Promise.resolve(null);
+  if (canScreenshot) step("Capturing desktop & mobile screenshots", "info", "1440×900 desktop · 390×844 mobile");
+
   // 2. Your market
   const market = await guessMarket(h, host);
   if (market.category || market.audience) {
@@ -182,13 +188,33 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   }
   if (comps.length) step("Comparing your page with theirs, side by side", "info", `You vs ${comps.map((c) => c.name).join(", ")}`);
 
-  // 3. The verdict: page roast and business roast run in parallel
+  // 3. The verdict: visual inspection, page roast and business roast
+  const captured = await capturePromise.catch(() => null);
+  if (captured) {
+    const views = [captured.desktop ? "desktop (1440×900)" : "", captured.mobile ? "mobile (390×844)" : ""].filter(Boolean).join(" & ");
+    step("Captured above-the-fold screenshots", "ok", views);
+  }
   step("Roasting the idea", "info", "Problem, timing, money, moat, distribution");
   step("Mapping your features against theirs", "info");
   step("Digging through the startup graveyard", "info", "Who tried this before and didn't make it");
   step("Scoring design, trust, positioning and revenue", "info");
   step("Hunting for blind spots", "info", "The things you stopped seeing");
-  const [analysis, strategy] = await Promise.all([analyze(crawl, comps, market), strategize(crawl, comps, market)]);
+  let visualAudit: VisualAudit | null = null;
+  const runPageAnalysis = async () => {
+    if (captured && (captured.desktop || captured.mobile)) {
+      step("Inspecting desktop & mobile hero", "info", "Checking visual hierarchy, CTA visibility and mobile polish");
+      visualAudit = await analyzeVisuals(captured, { domain: host, h1: h.h1[0], primaryCta: h.ctas[0] });
+      if (visualAudit) {
+        step(
+          "Visual hero inspection complete",
+          visualAudit.ctaVisibleWithoutScroll ? "ok" : "warn",
+          `${visualAudit.ctaVisibleWithoutScroll ? "Primary CTA visible above the fold" : "Primary CTA pushed below the fold"}${visualAudit.mobileIssues.length ? ` · ${visualAudit.mobileIssues.length} mobile issue${visualAudit.mobileIssues.length === 1 ? "" : "s"}` : ""}`,
+        );
+      }
+    }
+    return analyze(crawl, comps, market, visualAudit);
+  };
+  const [analysis, strategy] = await Promise.all([runPageAnalysis(), strategize(crawl, comps, market)]);
   step(
     "Graveyard checked",
     strategy.graveyard.length || strategy.categoryTraps.length ? "ok" : "info",
@@ -201,8 +227,12 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   );
   step("Writing your landing page rewrite", "ok");
 
+  const reportId = newId();
+  const ttl = analysis.mode === "demo" ? DEMO_CACHE_TTL : CACHE_TTL;
+  const screenshots = await persistScreenshots(reportId, captured, ttl);
+
   const report: Report = {
-    id: newId(),
+    id: reportId,
     url: h.url,
     domain: host,
     createdAt: new Date().toISOString(),
@@ -216,6 +246,8 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     features: strategy.features,
     graveyard: strategy.graveyard,
     categoryTraps: strategy.categoryTraps,
+    ...(screenshots ? { screenshots } : {}),
+    ...(visualAudit ? { visualAudit } : {}),
     site: {
       title: h.title,
       description: h.metaDescription || h.ogDescription,
@@ -225,7 +257,6 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     },
   };
 
-  const ttl = report.mode === "demo" ? DEMO_CACHE_TTL : CACHE_TTL;
   await setJSON(`report:${report.id}`, report);
   await store().set(`cache:${cacheKeyFor(url)}`, report.id, ttl);
   await store().set(`cache:${cacheKeyFor(new URL(h.url))}`, report.id, ttl);

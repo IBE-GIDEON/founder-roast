@@ -16,8 +16,10 @@ import {
   LayoutDashboard,
   ListChecks,
   Lock,
+  Monitor,
   PenLine,
   Rocket,
+  Smartphone,
   Swords,
   XCircle,
 } from "lucide-react";
@@ -301,6 +303,80 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   );
                 })}
               </dl>
+
+              {(free.screenshots?.desktopUrl || free.screenshots?.mobileUrl) && (
+                <div className="border-t border-line bg-[#fafbfc]/70 px-5 py-5 sm:px-6">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+                      <Eye size={13} aria-hidden="true" /> Above-the-fold capture
+                    </span>
+                    <span className="font-mono text-[11.5px] text-faint">
+                      {[free.screenshots.desktopUrl ? "Desktop 1440×900" : "", free.screenshots.mobileUrl ? "Mobile 390×844" : ""]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                  <div
+                    className={
+                      free.screenshots.desktopUrl && free.screenshots.mobileUrl
+                        ? "grid items-start gap-4 sm:grid-cols-[minmax(0,3.1fr)_minmax(0,1fr)]"
+                        : "max-w-[680px]"
+                    }
+                  >
+                    {free.screenshots.desktopUrl && (
+                      <figure className="overflow-hidden rounded-lg border border-line bg-white shadow-[0_1px_2px_rgba(14,17,22,0.04)]">
+                        <figcaption className="flex items-center justify-between gap-2 border-b border-line bg-[#fafbfc] px-3 py-1.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="flex shrink-0 gap-1" aria-hidden="true">
+                              <span className="h-2 w-2 rounded-full bg-[#e4e7ec]" />
+                              <span className="h-2 w-2 rounded-full bg-[#e4e7ec]" />
+                              <span className="h-2 w-2 rounded-full bg-[#e4e7ec]" />
+                            </span>
+                            <span className="truncate font-mono text-[11px] text-faint">{free.domain}</span>
+                          </div>
+                          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-faint">
+                            <Monitor size={11} aria-hidden="true" /> 1440×900
+                          </span>
+                        </figcaption>
+                        <div className="aspect-[16/10] w-full overflow-hidden bg-[#f2f4f7]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={free.screenshots.desktopUrl}
+                            alt={`Desktop above-the-fold screenshot of ${free.domain}`}
+                            className="h-full w-full object-cover object-top"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                      </figure>
+                    )}
+                    {free.screenshots.mobileUrl && (
+                      <figure
+                        className={`overflow-hidden rounded-[14px] border border-line bg-white shadow-[0_1px_2px_rgba(14,17,22,0.04)] ${
+                          free.screenshots.desktopUrl ? "mx-auto w-full max-w-[210px] sm:max-w-none" : "w-full max-w-[230px]"
+                        }`}
+                      >
+                        <figcaption className="flex items-center justify-between gap-2 border-b border-line bg-[#fafbfc] px-3 py-1.5">
+                          <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-faint">
+                            <Smartphone size={11} aria-hidden="true" /> Mobile
+                          </span>
+                          <span className="font-mono text-[10.5px] text-faint">390×844</span>
+                        </figcaption>
+                        <div className="aspect-[390/844] w-full overflow-hidden bg-[#f2f4f7]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={free.screenshots.mobileUrl}
+                            alt={`Mobile above-the-fold screenshot of ${free.domain}`}
+                            className="h-full w-full object-cover object-top"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                      </figure>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-[#fafbfc] px-6 py-3">
                 <span className="text-[12.5px] text-muted">Share this roast</span>
@@ -776,38 +852,101 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
           <section>
             <SectionHead id="scores" title="Scores" meta="Design · Trust · Positioning · Revenue" locked={!unlocked} />
             {full ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                {SCORE_KEYS.map((k) => {
-                  const s = full.scores[k];
-                  return (
-                    <article key={k} className="rounded-lg border border-line bg-white p-5">
-                      <div className="flex items-baseline justify-between">
-                        <h3 className="text-[14.5px] font-semibold text-ink">{SCORE_META[k].label}</h3>
-                        <span className="text-[22px] font-semibold tabular-nums tracking-[-0.02em]" style={{ color: scoreColor(s.score) }}>
-                          {s.score}
-                        </span>
-                      </div>
-                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#eef1f5]">
-                        <div className="h-full" style={{ width: `${s.score}%`, background: scoreColor(s.score) }} />
-                      </div>
-                      <p className="mt-3 text-[13.5px] leading-relaxed text-ink-2">{s.summary}</p>
-                      <ul className="mt-4 space-y-2 border-t border-line pt-4">
-                        {s.issues.map((t, i) => (
-                          <li key={`i-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
-                            <XCircle size={14} className="mt-[3px] shrink-0 text-[#f04438]" aria-hidden="true" />
-                            {t}
-                          </li>
-                        ))}
-                        {s.fixes.map((t, i) => (
-                          <li key={`f-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
-                            <CheckCircle2 size={14} className="mt-[3px] shrink-0 text-[#12b76a]" aria-hidden="true" />
-                            {t}
-                          </li>
-                        ))}
-                      </ul>
-                    </article>
-                  );
-                })}
+              <div className="space-y-4">
+                {full.visualAudit && (
+                  <div className="overflow-hidden rounded-lg border border-line bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-[#fafbfc] px-5 py-3">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+                        <Monitor size={14} className="text-faint" aria-hidden="true" /> Visual inspection (Desktop &amp; Mobile)
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium ring-1 ring-inset ${
+                          full.visualAudit.ctaVisibleWithoutScroll
+                            ? "bg-[#ecfdf3] text-[#067647] ring-[#abefc6]"
+                            : "bg-[#fef3f2] text-[#b42318] ring-[#fecdca]"
+                        }`}
+                      >
+                        {full.visualAudit.ctaVisibleWithoutScroll ? (
+                          <>
+                            <Check size={12} strokeWidth={2.5} aria-hidden="true" /> CTA visible without scroll
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle size={12} aria-hidden="true" /> CTA pushed below the fold
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <div className="px-5 py-4">
+                      <p className="text-[13.5px] leading-relaxed text-ink-2">{full.visualAudit.aboveFoldVerdict}</p>
+                      {(full.visualAudit.mobileIssues.length > 0 || full.visualAudit.visualFixes.length > 0) && (
+                        <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-2">
+                          <div>
+                            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+                              <Smartphone size={12} aria-hidden="true" /> Mobile issues (390×844)
+                            </p>
+                            {full.visualAudit.mobileIssues.length > 0 ? (
+                              <ul className="mt-2 space-y-1.5">
+                                {full.visualAudit.mobileIssues.map((t, i) => (
+                                  <li key={`mi-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
+                                    <XCircle size={14} className="mt-[3px] shrink-0 text-[#f04438]" aria-hidden="true" />
+                                    {t}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="mt-2 text-[13px] text-muted">No major layout issues spotted on mobile.</p>
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Visual fixes</p>
+                            <ul className="mt-2 space-y-1.5">
+                              {full.visualAudit.visualFixes.map((t, i) => (
+                                <li key={`vf-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
+                                  <CheckCircle2 size={14} className="mt-[3px] shrink-0 text-[#12b76a]" aria-hidden="true" />
+                                  {t}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {SCORE_KEYS.map((k) => {
+                    const s = full.scores[k];
+                    return (
+                      <article key={k} className="rounded-lg border border-line bg-white p-5">
+                        <div className="flex items-baseline justify-between">
+                          <h3 className="text-[14.5px] font-semibold text-ink">{SCORE_META[k].label}</h3>
+                          <span className="text-[22px] font-semibold tabular-nums tracking-[-0.02em]" style={{ color: scoreColor(s.score) }}>
+                            {s.score}
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#eef1f5]">
+                          <div className="h-full" style={{ width: `${s.score}%`, background: scoreColor(s.score) }} />
+                        </div>
+                        <p className="mt-3 text-[13.5px] leading-relaxed text-ink-2">{s.summary}</p>
+                        <ul className="mt-4 space-y-2 border-t border-line pt-4">
+                          {s.issues.map((t, i) => (
+                            <li key={`i-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
+                              <XCircle size={14} className="mt-[3px] shrink-0 text-[#f04438]" aria-hidden="true" />
+                              {t}
+                            </li>
+                          ))}
+                          {s.fixes.map((t, i) => (
+                            <li key={`f-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
+                              <CheckCircle2 size={14} className="mt-[3px] shrink-0 text-[#12b76a]" aria-hidden="true" />
+                              {t}
+                            </li>
+                          ))}
+                        </ul>
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               <Locked
@@ -815,7 +954,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 price={price}
                 charge={charge}
                 title={`Full breakdown for Design (${free.freeScores.design.score}), Trust (${free.freeScores.trust.score}), Positioning (${free.freeScores.positioning.score}) & Revenue (${free.freeScores.revenue.score})`}
-                detail="Every specific issue backed by page evidence and step-by-step fixes to ship this week."
+                detail={
+                  free.teasers.hasVisualAudit
+                    ? "Includes desktop & mobile visual audit findings, page evidence, and step-by-step fixes to ship this week."
+                    : "Every specific issue backed by page evidence and step-by-step fixes to ship this week."
+                }
               />
             )}
           </section>

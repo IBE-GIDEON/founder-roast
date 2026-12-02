@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { aiEnabled, secondEngine } from "@/lib/groq";
+import { aiEnabled, secondEngine, visionEnabled } from "@/lib/groq";
 import { chargeLabel, usdRate } from "@/lib/pricing";
+import { screenshotEnabled } from "@/lib/screenshot";
 import { CURRENCY, PRICE_LABEL, RECHECK_LABEL } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ export async function GET() {
     configured: {
       ai: aiEnabled(),
       secondAi: secondEngine() ?? false,
+      screenshots: screenshotEnabled(),
+      vision: visionEnabled(),
       storage: !!(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL),
       payments: !!process.env.PAYSTACK_SECRET_KEY,
       email: !!((process.env.SMTP_USER && process.env.SMTP_PASS) || process.env.RESEND_API_KEY),
