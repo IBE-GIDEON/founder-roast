@@ -3,6 +3,7 @@ import type { CompetitorRead, MarketGuess } from "./competitors";
 import { CrawlError, safeFetch, type CrawlResult } from "./crawl";
 import { aiEnabled, groqJSON, MODELS } from "./groq";
 import type { CompetitorIntel } from "./intel";
+import { collectAllowedPrices, sanitizeUngroundedPrices } from "./priceGuard";
 import type { CategoryTrap, FailedStartup, FeatureMap, IdeaRoast, UserComplaint } from "./types";
 
 /**
@@ -96,6 +97,7 @@ Produce ${count} things:
 A feature gap must never overlap with anything in "yours" (e.g. don't list "AI assistant" as a gap if the startup mentions its own AI assistant).
 
 Accuracy rules: never invent numbers, customers, funding amounts or quotes. Use the founder's own words where possible. Write plainly, like you'd talk to the founder.
+NEVER quote a price from memory or training data. You may ONLY mention a specific dollar/currency price for the startup or a competitor if that exact number appears inside <pricing_section> or <pricing_page>. If no verified price is provided in the data, write 'pricing not shown on page' or skip mentioning a number.
 
 Return ONLY JSON:
 {
@@ -127,6 +129,8 @@ const list = (items: string[]) => (items.length ? items.map((t, i) => `  ${i + 1
 function dataBlock(c: CrawlResult, comps: CompetitorRead[], market: MarketGuess, intel: CompetitorIntel[]): string {
   const h = c.home;
   const intelByDomain = new Map(intel.map((x) => [x.domain, x.snippets]));
+  const pricingExtra = c.extraPages.find((p) => p.kind === "pricing");
+  const startupPricingSection = (h.pricingText || pricingExtra?.pricingText || pricingExtra?.text || "").slice(0, 1200);
   const parts = [
     `<startup url="${h.url}" category="${market.category}" audience="${market.audience}">`,
     `title: ${h.title}`,
@@ -135,10 +139,11 @@ function dataBlock(c: CrawlResult, comps: CompetitorRead[], market: MarketGuess,
     `section headings:\n${list(h.h2)}`,
     `sub-headings:\n${list(h.h3.slice(0, 10))}`,
     `buttons: ${h.ctas.slice(0, 6).map((t) => `"${t}"`).join(", ") || "(none)"}`,
-    `prices: ${h.priceMentions.join(", ") || "none on homepage"}`,
+    `prices: ${h.priceMentions.join(", ") || "pricing not shown on page"}`,
     `pricing page prices (published): ${c.extraPages.filter((p) => p.kind === "pricing").flatMap((p) => p.priceMentions).join(", ") || "none read"}`,
+    ...(startupPricingSection ? [`<pricing_section>${startupPricingSection}</pricing_section>`] : []),
     `page text: ${(c.renderedText || h.bodyText).slice(0, 2600)}`,
-    ...c.extraPages.map((p) => `${p.kind} page: ${p.text.slice(0, 700)}`),
+    ...c.extraPages.map((p) => `<${p.kind}_page>${p.text.slice(0, 900)}</${p.kind}_page>`),
     `</startup>`,
   ];
   for (const cp of comps) {
@@ -149,7 +154,8 @@ function dataBlock(c: CrawlResult, comps: CompetitorRead[], market: MarketGuess,
       `description: ${cp.description}`,
       `section headings:\n${list(cp.h2.slice(0, 6))}`,
       `sub-headings:\n${list(cp.h3.slice(0, 8))}`,
-      `prices: ${cp.priceMentions.join(", ") || "none on homepage"}`,
+      `prices: ${cp.priceMentions.join(", ") || "pricing not shown on page"}`,
+      ...(cp.pricingText ? [`<pricing_section>${cp.pricingText.slice(0, 600)}</pricing_section>`] : []),
       `page text: ${cp.text.slice(0, 700)}`,
       ...(snippets.length
         ? [
@@ -324,6 +330,48 @@ function demoStrategy(c: CrawlResult, comps: CompetitorRead[], intel: Competitor
   };
 }
 
+/** Post-LLM Price Grounding Guard for strategy fields (idea.money, winners, gaps, traps). */
+export function groundStrategyPrices(s: Strategy, c: CrawlResult, comps: CompetitorRead[]): Strategy {
+  const allowed = collectAllowedPrices(c, comps);
+  const caught: string[] = [];
+  const clean = (v: string) => {
+    const res = sanitizeUngroundedPrices(v, allowed);
+    if (res.stripped.length) caught.push(...res.stripped);
+    return res.text || v;
+  };
+
+  const idea = s.idea
+    ? {
+        ...s.idea,
+        verdict: clean(s.idea.verdict),
+        summary: clean(s.idea.summary),
+        problem: clean(s.idea.problem),
+        timing: clean(s.idea.timing),
+        money: clean(s.idea.money),
+        moat: clean(s.idea.moat),
+        distribution: clean(s.idea.distribution),
+        hardQuestion: clean(s.idea.hardQuestion),
+        risks: s.idea.risks.map(clean),
+      }
+    : null;
+
+  const winners = s.winners.map((w) => ({ ...w, whyWinning: clean(w.whyWinning) }));
+  const features = s.features
+    ? { ...s.features, gaps: s.features.gaps.map((g) => ({ ...g, why: clean(g.why) })) }
+    : null;
+  const categoryTraps = s.categoryTraps.map((t) => ({
+    pattern: clean(t.pattern),
+    whyItKills: clean(t.whyItKills),
+    howToAvoid: clean(t.howToAvoid),
+  }));
+
+  if (caught.length) {
+    console.warn(`[strategy] stripped ${caught.length} ungrounded price hallucination(s): ${[...new Set(caught)].join(", ")}`);
+  }
+
+  return { ...s, idea, winners, features, categoryTraps };
+}
+
 export async function strategize(
   c: CrawlResult,
   comps: CompetitorRead[],
@@ -356,7 +404,7 @@ export async function strategize(
       gapsKept: rest.features?.gaps.length ?? 0,
     });
     const graveyard = candidates.filter((_, i) => checks[i]).slice(0, 3).map(({ domain: _d, ...g }) => g);
-    return { ...rest, graveyard, graveyardDropped: candidates.length - checks.filter(Boolean).length };
+    return groundStrategyPrices({ ...rest, graveyard, graveyardDropped: candidates.length - checks.filter(Boolean).length }, c, comps);
   } catch (e) {
     // The business roast is additive: if it fails, the page roast still ships.
     console.error("[strategy] failed", (e as Error).message);

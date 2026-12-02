@@ -4,6 +4,7 @@ import { analyze, companyName } from "./analyze";
 import { guessMarket, readCompetitor, sameMarket, signalsOf, type CompetitorRead } from "./competitors";
 import { aiEnabled, analyzeVisuals } from "./groq";
 import { intelEnabled, mineCompetitorComplaints } from "./intel";
+import { formatPriceRange } from "./priceFormat";
 import { captureScreenshots, persistScreenshots, screenshotEnabled } from "./screenshot";
 import { strategize } from "./strategy";
 import { cacheKeyFor, crawlSite, normalizeUrl } from "./crawl";
@@ -193,10 +194,11 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   if (comps.length) step(`Found ${comps.length} competitor${comps.length === 1 ? "" : "s"}`, "ok", comps.map((c) => c.name).join(", "));
   for (const c of comps) {
     const s = c.signals;
+    const priceLabel = formatPriceRange(s.pricing, s.freeOffer, s.hasPricingPage);
     step(
       `Reading ${c.name}'s homepage`,
       "ok",
-      `${q(c.headline, 60)} · ${s.pricing.length ? `prices from ${s.pricing[0]}` : s.hasPricingPage ? "pricing page" : "no prices shown"} · ${s.freeOffer ? "free plan" : "no free plan"}`,
+      `${q(c.headline, 60)} · ${priceLabel ? (priceLabel === "On pricing page" ? "pricing page" : `pricing: ${priceLabel}`) : "no prices shown"} · ${s.freeOffer ? "free plan" : "no free plan"}`,
     );
   }
   if (comps.length) step("Comparing your page with theirs, side by side", "info", `You vs ${comps.map((c) => c.name).join(", ")}`);
@@ -278,7 +280,7 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     category: market.category,
     competitors: comps.map(({ name, domain, logo, headline, description, signals }) => ({ name, domain, logo, headline, description, signals })),
     trace,
-    selfSignals: signalsOf(h, pricing?.priceMentions),
+    selfSignals: signalsOf(h, pricing?.priceMentions, pricing?.pricingText || pricing?.text || ""),
     idea: strategy.idea,
     features: strategy.features,
     graveyard: strategy.graveyard,

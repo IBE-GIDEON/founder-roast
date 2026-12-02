@@ -1,16 +1,21 @@
 import "server-only";
-import { extract, safeFetch, type PageData } from "./crawl";
+import { extract, extractPrices, readerFallback, safeFetch, stripMd, stripPricingMarkdown, type PageData } from "./crawl";
 import { aiEnabled, groqJSON, MODELS } from "./groq";
+import { sortPrices } from "./priceFormat";
 import { logoFor, type Competitor, type PageSignals } from "./types";
 
-const FREE_RE = /\b(free (plan|tier|trial|forever|to start)|start (for )?free|try (it )?(for )?free|no credit card)\b/i;
+const FREE_RE = /\b(free (plan|tier|trial|forever|to start)|start (for )?free|try (it )?(for )?free|no credit card|\$0\b)\b/i;
 
-/** Objective facts about a homepage for the page-vs-page matrix. */
-export function signalsOf(p: PageData, pricingPagePrices: string[] = []): PageSignals {
+/** Objective facts about a homepage (+ optional /pricing page) for the page-vs-page matrix. */
+export function signalsOf(p: PageData, pricingPagePrices: string[] = [], pricingPageText = ""): PageSignals {
   return {
-    pricing: [...new Set([...p.priceMentions, ...pricingPagePrices])].slice(0, 3),
+    pricing: sortPrices([...p.priceMentions, ...pricingPagePrices], 4),
     hasPricingPage: !!p.internal.pricing,
-    freeOffer: FREE_RE.test(p.bodyText) || p.ctas.some((c) => FREE_RE.test(c)),
+    freeOffer:
+      FREE_RE.test(p.bodyText) ||
+      FREE_RE.test(p.pricingText) ||
+      FREE_RE.test(pricingPageText) ||
+      p.ctas.some((c) => FREE_RE.test(c)),
     proof: p.testimonialSignals + p.logoImages + p.trustPhrases.length,
     primaryCta: p.ctas[0] || "",
   };
@@ -229,12 +234,40 @@ export interface CompetitorRead extends Competitor {
   h2: string[];
   h3: string[];
   text: string;
+  pricingText: string;
   priceMentions: string[];
   trustPhrases: string[];
   signals: PageSignals;
 }
 
-/** Reads a competitor's homepage. Returns null if it can't be reached (so we never compare against a ghost). */
+/** Fetches a competitor's /pricing page (5s timeout, Jina Reader fallback when JS-rendered) for verified tiers. */
+async function readCompetitorPricing(pricingHref: string): Promise<{ prices: string[]; pricingText: string }> {
+  try {
+    const f = await safeFetch(new URL(pricingHref), 5000);
+    if (f.status >= 400) return { prices: [], pricingText: "" };
+    const pp = extract(f.html, f.finalUrl, { status: f.status, ms: f.ms, bytes: f.bytes }, { isPricingPage: true });
+    let prices = pp.priceMentions;
+    let pricingText = pp.pricingText;
+
+    if (pp.bodyText.length < 400 || prices.length === 0) {
+      const md = await readerFallback(f.finalUrl, 6000);
+      if (md) {
+        const bodyMd = md.replace(/^[\s\S]*?Markdown Content:\s*\n/i, "");
+        const cleanMd = stripMd(stripPricingMarkdown(bodyMd).replace(/^#{1,6}\s+/gm, ""));
+        if (cleanMd.length >= 80) {
+          const mdPrices = extractPrices(cleanMd);
+          if (mdPrices.length) prices = sortPrices([...prices, ...mdPrices], 6);
+          if (!pricingText || cleanMd.length > pricingText.length) pricingText = cleanMd.slice(0, 1500);
+        }
+      }
+    }
+    return { prices: sortPrices(prices, 6), pricingText };
+  } catch {
+    return { prices: [], pricingText: "" };
+  }
+}
+
+/** Reads a competitor's homepage (and /pricing page if homepage has no verified pricing section). Returns null if unreachable. */
 export async function readCompetitor(seed: { name: string; domain: string }): Promise<CompetitorRead | null> {
   try {
     const f = await safeFetch(new URL(`https://${seed.domain}`), 7000);
@@ -244,6 +277,16 @@ export async function readCompetitor(seed: { name: string; domain: string }): Pr
     const LOGIN_RE = /^(sign ?in|log ?in|sign ?up|welcome( back)?|create (an )?account)\b/i;
     const headline = [p.h1[0], p.ogTitle, p.title].find((t) => t && !LOGIN_RE.test(t.trim())) || p.h1[0] || p.title;
     if (!headline || PLACEHOLDER_RE.test(headline.trim()) || PLACEHOLDER_RE.test((p.title || "").trim())) return null;
+
+    let pricingPagePrices: string[] = [];
+    let pricingText = p.pricingText;
+    if (!p.hasPricingSection && p.internal.pricing) {
+      const extra = await readCompetitorPricing(p.internal.pricing);
+      pricingPagePrices = extra.prices;
+      if (extra.pricingText) pricingText = extra.pricingText;
+    }
+
+    const mergedPrices = sortPrices([...p.priceMentions, ...pricingPagePrices], 6);
     return {
       name: seed.name,
       domain: seed.domain,
@@ -254,9 +297,10 @@ export async function readCompetitor(seed: { name: string; domain: string }): Pr
       h2: p.h2.slice(0, 8),
       h3: p.h3.slice(0, 12),
       text: p.bodyText.slice(0, 1800),
-      priceMentions: p.priceMentions.slice(0, 5),
+      pricingText: pricingText.slice(0, 1500),
+      priceMentions: mergedPrices,
       trustPhrases: p.trustPhrases.slice(0, 6),
-      signals: signalsOf(p),
+      signals: signalsOf(p, pricingPagePrices, pricingText),
     };
   } catch {
     return null;

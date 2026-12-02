@@ -271,6 +271,10 @@ export interface PageData {
   hasTerms: boolean;
   hasContact: boolean;
   priceMentions: string[];
+  /** Extracted text of the actual pricing section or /pricing page (up to 1,500 chars). */
+  pricingText: string;
+  /** True when prices came from an explicit pricing section or dedicated /pricing page. */
+  hasPricingSection: boolean;
   testimonialSignals: number;
   trustPhrases: string[];
   numbers: string[];
@@ -285,19 +289,123 @@ export interface PageData {
 const CTA_RE =
   /\b(get started|start|try|sign ?up|join|book|request|schedule|demo|buy|subscribe|download|install|create|launch|claim|get access|waitlist|contact sales|talk to)\b/i;
 /** Prices only: "$49/mo", "€9", but not "$19M raised" or "$2.5 billion processed". */
-const PRICE_RE = /[$€£]\s?\d[\d,.]*(?![\d,.])(?!\s?(?:m|mm|mn|b|bn|million|billion|trillion)\b)(?:\s?\/\s?(?:mo|month|yr|year|user|seat))?/gi;
+const PRICE_RE = /[$€£]\s?\d[\d,.]*(?![\d,.])(?!\s?(?:k|m|mm|mn|b|bn|million|billion|trillion)\b)(?:\s?\/\s?(?:mo|month|yr|year|user|seat))?/gi;
+const BILLING_UNIT_RE = /\s?\/\s?(?:mo|month|yr|year|user|seat)\b/i;
+const BILLING_CONTEXT_RE =
+  /\b(per\s+(?:month|mo|year|yr|user|seat|member|workspace)|billed\s+(?:annually|monthly|yearly)|\/\s*(?:mo|month|yr|year|user|seat)|free\s+(?:tier|plan|forever)|starter\s+plan|pro\s+plan|team\s+plan|business\s+plan|starts?\s+at|pricing|monthly|annually|a\s+month)\b/i;
+const PRICING_CONTAINER_RE = /pricing|plans|tiers|billing/i;
 
 const TRUST_RE =
   /(trusted by|loved by|used by|customers|testimonial|reviews?|rated|\d+(\.\d)?\s?\/\s?5|★|stars?|case stud|soc ?2|gdpr|hipaa|iso ?27001|money[- ]back|guarantee|secure|encrypted|backed by|y combinator|as seen (in|on)|featured (in|on))/gi;
 const NUMBER_RE = /\b\d[\d,.]*\s?(?:k|m|\+|%|x)\+?(?:\s(?:users|customers|teams|companies|founders|downloads|reviews|hours|revenue))?/gi;
 
-function extractPrices(text: string): string[] {
+export function extractPrices(text: string): string[] {
   // Prices only. "$19M led by NEA" or "$2B processed" are funding and volume figures, not a plan price.
-  // A capital M or B straight after the digits ("$19MProduct", from joined-up text) is still a funding figure.
+  // A capital K/M/B straight after the digits ("$19MProduct", from joined-up text) is still not a plan price.
   return uniq(
-    [...text.matchAll(PRICE_RE)].filter((m) => !/^[MB]/.test(text.slice((m.index ?? 0) + m[0].length))).map((m) => m[0]),
+    [...text.matchAll(PRICE_RE)].filter((m) => !/^[KMB]/.test(text.slice((m.index ?? 0) + m[0].length))).map((m) => m[0].replace(/\s+/g, " ").trim()),
     10,
   );
+}
+
+/**
+ * Fallback homepage price extractor when no explicit pricing section exists:
+ * only accepts prices with an explicit billing unit (/mo, /yr, /user, /seat) or nearby billing context.
+ * Rejects stray dollar mentions like "$6.50" in hero text, mockups, or testimonials.
+ */
+export function extractPricesWithBillingContext(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(PRICE_RE)) {
+    const start = m.index ?? 0;
+    const token = m[0].replace(/\s+/g, " ").trim();
+    if (/^[KMB]/.test(text.slice(start + m[0].length))) continue;
+    if (BILLING_UNIT_RE.test(token)) {
+      out.push(token);
+      continue;
+    }
+    const window = text.slice(Math.max(0, start - 50), Math.min(text.length, start + m[0].length + 50));
+    if (BILLING_CONTEXT_RE.test(window)) out.push(token);
+  }
+  return uniq(out, 8);
+}
+
+/** Strips crossed-out markdown (~~$45~~) and code fences before extracting prices from Jina Reader output. */
+export function stripPricingMarkdown(md: string): string {
+  return md
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`]*`/g, " ")
+    .replace(/~~[\s\S]*?~~/g, " ");
+}
+
+/** Extracts pricing section text + verified prices from a cloned DOM stripped of strikethrough & mockup/demo elements. */
+function extractPricingFromDom(html: string, pageUrl: URL, isPricingPage = false): {
+  priceMentions: string[];
+  pricingText: string;
+  hasPricingSection: boolean;
+} {
+  const $p = cheerio.load(html);
+  $p("script, style, noscript, svg, template, iframe, [aria-hidden='true'], [hidden]").remove();
+  // Strip crossed-out anchor prices and UI mockup/demo/code widgets before reading prices.
+  $p('del, s, strike, [class*="line-through"], [style*="line-through"]').remove();
+  $p('code, pre, [class*="mockup" i], [class*="demo" i]').remove();
+  $p("br, hr").replaceWith(" ");
+  $p("p, div, li, dt, dd, td, th, h1, h2, h3, h4, h5, h6, a, button, label, section, article, header, footer, nav").after(" ");
+
+  const pricingRoute = isPricingPage || /^\/(pricing|plans|billing)(\/|$)/i.test(pageUrl.pathname);
+
+  // Locate explicit pricing containers by id/class or nearest section heading.
+  const matchedNodes: unknown[] = [];
+  const candidates = $p("section, article, main > div, div[id], div[class]");
+  candidates.each((_, el) => {
+    const node = $p(el);
+    if (node.closest("nav, footer").length) return;
+    const idAttr = node.attr("id") || "";
+    const clsAttr = node.attr("class") || "";
+    const attrHit = PRICING_CONTAINER_RE.test(idAttr) || PRICING_CONTAINER_RE.test(clsAttr);
+    let headingHit = false;
+    if (!attrHit && (el.tagName === "section" || el.tagName === "article" || idAttr)) {
+      const firstHead = node.find("h1, h2, h3").first().text();
+      headingHit = PRICING_CONTAINER_RE.test(firstHead);
+    }
+    if (!attrHit && !headingHit) return;
+    // Skip outer page wrappers that hold the whole document.
+    const txtLen = clean(node.text()).length;
+    if (txtLen < 20 || txtLen > 12_000) return;
+    // Skip nested descendants of an already-matched pricing container.
+    if (matchedNodes.some((parent) => $p(parent as never).find(el).length > 0)) return;
+    matchedNodes.push(el);
+  });
+
+  const sectionText = clean(matchedNodes.map((el) => $p(el as never).text()).join(" "));
+
+  if (pricingRoute) {
+    $p("nav, header, footer").remove();
+    const pageClean = clean($p("main").text() || $p("body").text());
+    const source = sectionText.length >= 60 && extractPrices(sectionText).length > 0 ? sectionText : pageClean;
+    return {
+      priceMentions: extractPrices(source),
+      pricingText: source.slice(0, 1500),
+      hasPricingSection: true,
+    };
+  }
+
+  if (sectionText.length >= 40) {
+    return {
+      priceMentions: extractPrices(sectionText),
+      pricingText: sectionText.slice(0, 1500),
+      hasPricingSection: true,
+    };
+  }
+
+  // No pricing section on the homepage: only accept prices with clear billing units/context.
+  $p("nav, footer").remove();
+  const bodyClean = clean($p("body").text());
+  const contextualPrices = extractPricesWithBillingContext(bodyClean);
+  return {
+    priceMentions: contextualPrices,
+    pricingText: "",
+    hasPricingSection: false,
+  };
 }
 
 function samePage(a: string, b: string): boolean {
@@ -344,7 +452,13 @@ function handleFromUrl(href: string): string | null {
   }
 }
 
-export function extract(html: string, pageUrl: URL, meta: { status: number; ms: number; bytes: number }): PageData {
+export function extract(
+  html: string,
+  pageUrl: URL,
+  meta: { status: number; ms: number; bytes: number },
+  opts: { isPricingPage?: boolean } = {},
+): PageData {
+  const pricingInfo = extractPricingFromDom(html, pageUrl, !!opts.isPricingPage);
   const $ = cheerio.load(html);
   const abs = (href?: string) => {
     try {
@@ -488,7 +602,6 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
   const allTextLower = bodyText.toLowerCase();
 
   const trustPhrases = uniq((bodyText.match(TRUST_RE) || []).map((s) => s.toLowerCase()), 12);
-  const priceMentions = extractPrices(bodyText);
   const numbers = uniq(bodyText.match(NUMBER_RE) || [], 10);
 
   return {
@@ -527,7 +640,9 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
     hasPrivacy: /privacy|legal/.test(footerText) || allLinks.some((l) => /privacy|\/legal|\/policies|gdpr/i.test(l.href)),
     hasTerms: /terms|legal/.test(footerText) || allLinks.some((l) => /terms|\/tos\b|\/legal|\/policies/i.test(l.href)),
     hasContact: allLinks.some((l) => /^mailto:|contact|support/i.test(l.href)) || /contact|support@/.test(allTextLower),
-    priceMentions,
+    priceMentions: pricingInfo.priceMentions,
+    pricingText: pricingInfo.pricingText,
+    hasPricingSection: pricingInfo.hasPricingSection,
     testimonialSignals: $("blockquote, [class*='testimonial' i], [class*='review' i], [class*='quote' i]").length,
     trustPhrases,
     numbers,
@@ -543,9 +658,9 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
 
 // ── JS-rendered fallback ─────────────────────────────────────────────
 
-async function readerFallback(url: URL): Promise<string | null> {
+export async function readerFallback(url: URL, timeoutMs = 20_000): Promise<string | null> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const headers: Record<string, string> = { Accept: "text/plain", "X-Return-Format": "markdown" };
     if (process.env.JINA_API_KEY) headers.Authorization = `Bearer ${process.env.JINA_API_KEY}`;
@@ -560,13 +675,20 @@ async function readerFallback(url: URL): Promise<string | null> {
   }
 }
 
-function stripMd(s: string): string {
+export function stripMd(s: string): string {
   return clean(
     s
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, " $1 ")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, " $1 ")
       .replace(/[*_`~]/g, ""),
   );
+}
+
+/** Pulls a pricing markdown block (under a Pricing/Plans heading) if present. */
+function extractMarkdownPricingSection(md: string): string {
+  const cleaned = stripPricingMarkdown(md);
+  const m = cleaned.match(/^#{1,3}\s+[^\n]*(?:pricing|plans|tiers|billing)[^\n]*\n([\s\S]{40,2500}?)(?=\n#{1,2}\s|\s*$)/im);
+  return m ? stripMd(m[0]).slice(0, 1500) : "";
 }
 
 /**
@@ -608,6 +730,10 @@ function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL):
     null;
 
   const plainText = stripMd(bodyMd.replace(/^#{1,6}\s+/gm, ""));
+  const mdPricingSection = extractMarkdownPricingSection(bodyMd);
+  const mdPrices = mdPricingSection
+    ? extractPrices(mdPricingSection)
+    : extractPricesWithBillingContext(stripMd(stripPricingMarkdown(bodyMd)));
   const lower = plainText.toLowerCase();
 
   return {
@@ -619,7 +745,9 @@ function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL):
     ctas: home.ctas.length ? home.ctas : uniq(mdLinks.map((l) => l.text).filter((t) => t.length > 1 && t.length < 40 && CTA_RE.test(t)), 12),
     bodyText: plainText.slice(0, 9000) || home.bodyText,
     wordCount: Math.max(home.wordCount, plainText.split(" ").filter(Boolean).length),
-    priceMentions: uniq([...home.priceMentions, ...extractPrices(plainText)], 10),
+    priceMentions: uniq([...home.priceMentions, ...mdPrices], 10),
+    pricingText: home.pricingText || mdPricingSection,
+    hasPricingSection: home.hasPricingSection || !!mdPricingSection,
     trustPhrases: uniq([...home.trustPhrases, ...(plainText.match(TRUST_RE) || []).map((s) => s.toLowerCase())], 12),
     numbers: uniq([...home.numbers, ...(plainText.match(NUMBER_RE) || [])], 10),
     hasPrivacy: home.hasPrivacy || mdLinks.some((l) => /privacy|\/legal|\/policies|gdpr/i.test(l.href)) || /\bprivacy policy\b/.test(lower),
@@ -636,7 +764,15 @@ function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL):
 
 export interface CrawlResult {
   home: PageData;
-  extraPages: { kind: "pricing" | "about"; url: string; h1: string[]; h2: string[]; text: string; priceMentions: string[] }[];
+  extraPages: {
+    kind: "pricing" | "about";
+    url: string;
+    h1: string[];
+    h2: string[];
+    text: string;
+    pricingText?: string;
+    priceMentions: string[];
+  }[];
   renderedText: string | null;
 }
 
@@ -663,10 +799,38 @@ export async function crawlSite(url: URL): Promise<CrawlResult> {
   const extraPages = await Promise.all(
     extras.map(async ({ kind, href }) => {
       try {
-        const f = await safeFetch(new URL(href), 8000);
+        const targetUrl = new URL(href);
+        const f = await safeFetch(targetUrl, 8000);
         if (f.status >= 400) return null;
-        const p = extract(f.html, f.finalUrl, { status: f.status, ms: f.ms, bytes: f.bytes });
-        return { kind, url: p.url, h1: p.h1, h2: p.h2.slice(0, 8), text: p.bodyText.slice(0, 2500), priceMentions: p.priceMentions };
+        const p = extract(f.html, f.finalUrl, { status: f.status, ms: f.ms, bytes: f.bytes }, { isPricingPage: kind === "pricing" });
+        let text = p.bodyText.slice(0, 2500);
+        let pricingText = p.pricingText;
+        let priceMentions = p.priceMentions;
+
+        // JS-rendered pricing pages or interactive plan toggles: fall back to Jina Reader when thin or zero prices.
+        if (kind === "pricing" && (p.bodyText.length < 400 || p.priceMentions.length === 0)) {
+          const md = await readerFallback(f.finalUrl, 12_000);
+          if (md) {
+            const bodyMd = md.replace(/^[\s\S]*?Markdown Content:\s*\n/i, "");
+            const cleanPricingMd = stripMd(stripPricingMarkdown(bodyMd).replace(/^#{1,6}\s+/gm, ""));
+            if (cleanPricingMd.length >= 80) {
+              const mdPrices = extractPrices(cleanPricingMd);
+              if (mdPrices.length) priceMentions = uniq([...priceMentions, ...mdPrices], 10);
+              if (cleanPricingMd.length > text.length) text = cleanPricingMd.slice(0, 2500);
+              if (!pricingText || cleanPricingMd.length > pricingText.length) pricingText = cleanPricingMd.slice(0, 1500);
+            }
+          }
+        }
+
+        return {
+          kind,
+          url: p.url,
+          h1: p.h1,
+          h2: p.h2.slice(0, 8),
+          text,
+          ...(kind === "pricing" && pricingText ? { pricingText } : {}),
+          priceMentions,
+        };
       } catch {
         return null;
       }

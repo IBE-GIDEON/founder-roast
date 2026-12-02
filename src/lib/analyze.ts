@@ -2,6 +2,7 @@ import "server-only";
 import type { CompetitorRead, MarketGuess } from "./competitors";
 import type { CrawlResult, PageData } from "./crawl";
 import { aiEnabled, AnalyzeError, groqJSON, MODELS } from "./groq";
+import { collectAllowedPrices, findUngroundedPrices, sanitizeUngroundedPrices } from "./priceGuard";
 import { IS_PROD } from "./site";
 import {
   SCORE_KEYS,
@@ -111,6 +112,8 @@ export function pageDump(c: CrawlResult): string {
   const h: PageData = c.home;
   // One item per line so the model never mistakes a list of headings for one long heading.
   const list = (items: string[]) => (items.length ? "\n" + items.map((t, i) => `  ${i + 1}. ${t}`).join("\n") + "\n" : " (none) ");
+  const pricingExtra = c.extraPages.find((p) => p.kind === "pricing");
+  const pricingSection = (h.pricingText || pricingExtra?.pricingText || pricingExtra?.text || "").slice(0, 1200);
   const parts = [
     `<title>${h.title}</title>`,
     `<meta_description>${h.metaDescription || h.ogDescription}</meta_description>`,
@@ -120,6 +123,7 @@ export function pageDump(c: CrawlResult): string {
     `<nav_links>${list(h.navLinks.slice(0, 10))}</nav_links>`,
     `<buttons_and_ctas>${list(h.ctas.slice(0, 8))}</buttons_and_ctas>`,
     `<homepage_text>${(c.renderedText || h.bodyText).slice(0, 3800)}</homepage_text>`,
+    ...(pricingSection ? [`<pricing_section>${pricingSection}</pricing_section>`] : []),
   ];
   for (const p of c.extraPages) {
     parts.push(`<${p.kind}_page url="${p.url}">H1: ${p.h1.join(" | ")}\nPrices: ${p.priceMentions.join(", ")}\n${p.text.slice(0, 1100)}</${p.kind}_page>`);
@@ -139,7 +143,8 @@ function competitorDump(comps: CompetitorRead[], market: MarketGuess): string {
         `description: ${c.description.slice(0, 180)}`,
         `section headings: ${c.h2.slice(0, 5).map((t) => `"${t}"`).join(", ")}`,
         `ctas: ${c.ctas.slice(0, 3).map((t) => `"${t}"`).join(", ")}`,
-        `prices: ${c.priceMentions.join(", ") || "none on homepage"}`,
+        `prices: ${c.priceMentions.join(", ") || "pricing not shown on page"}`,
+        ...(c.pricingText ? [`<pricing_section>${c.pricingText.slice(0, 600)}</pricing_section>`] : []),
         `trust: ${c.trustPhrases.join(", ") || "none detected"}`,
         `</competitor>`,
       ].join("\n"),
@@ -186,6 +191,7 @@ ACCURACY RULES (a wrong claim destroys the whole report):
 - Never invent numbers, guarantees, SLAs, percentages, customer names, logos or claims the company hasn't made. This applies everywhere, including the rewrite's proofLine. Use placeholders like [X customers] or [99.X% uptime] for anything not stated on their page.
 - Absence claims ("never says", "nowhere", "hidden", "no one knows"): before making one, check the title, meta description, every heading, the subheadline and the footer text. If the thing appears anywhere, say where it is instead ("only in your footer", "buried in section four"), never that it's missing.
 - Pricing: when pricing_page_prices lists prices, their prices are published. Never call pricing hidden, buried, secret, gated or behind a trial, signup or demo. The most you may say is that the homepage itself shows no price, and only when that is true.
+- NEVER quote a price from memory or training data. You may ONLY mention a specific dollar/currency price for the startup or a competitor if that exact number appears inside <pricing_section> or <pricing_page>. If no verified price is provided in the data, write 'pricing not shown on page' or skip mentioning a number.
 - Clichés every founder has already heard ("pricing is hidden", "add testimonials", "the headline is vague", "you brag about funding") are not aha moments. Use one only with hard evidence and only if nothing sharper exists.
 - Write evidence the way a visitor would describe the page ("your homepage shows no price", "the hero buttons are 'Get started' and 'Download ZIP'"). Never mention our internal data labels such as signals, price_mentions, trust_phrases, buttons_and_ctas, visual_audit or heuristic scores.
 
@@ -563,7 +569,91 @@ export async function analyze(
     model: MODELS.main,
     fallbackModel: MODELS.fast,
   });
-  return dropFalsePricingClaims(sanitize(raw, fallback, comps), str(raw.roastAlt, 280), c, fallback);
+  const roastAlt = str(raw.roastAlt, 280);
+  const checked = dropFalsePricingClaims(sanitize(raw, fallback, comps), roastAlt, c, fallback);
+  return groundAnalysisPrices(checked, roastAlt, c, comps);
+}
+
+/**
+ * Post-LLM Price Grounding Guard: strips or replaces any currency price hallucinated from
+ * training memory that does not appear anywhere in the crawled startup or competitor pages.
+ */
+export function groundAnalysisPrices(a: Analysis, roastAlt: string, c: CrawlResult, comps: CompetitorRead[]): Analysis {
+  const allowed = collectAllowedPrices(c, comps);
+  const caught: string[] = [];
+  const clean = (s: string, fallbackText = "") => {
+    const res = sanitizeUngroundedPrices(s, allowed);
+    if (res.stripped.length) caught.push(...res.stripped);
+    return res.text || fallbackText;
+  };
+
+  let roast = a.roast;
+  if (findUngroundedPrices(roast, allowed).length) {
+    if (roastAlt && findUngroundedPrices(roastAlt, allowed).length === 0) {
+      caught.push(...findUngroundedPrices(roast, allowed));
+      roast = roastAlt;
+    } else {
+      roast = clean(roast, `${a.verdict}. ${a.oneLiner}`);
+    }
+  }
+
+  const verdict = clean(a.verdict, "Strong product, softer pitch");
+  const blindSpots = a.blindSpots.map((b) => ({
+    title: clean(b.title, b.title),
+    evidence: clean(b.evidence, b.evidence),
+    fix: clean(b.fix, b.fix),
+  }));
+  const comparison = a.comparison.map((x) => ({
+    ...x,
+    theyDoBetter: clean(x.theyDoBetter, x.theyDoBetter),
+    youDoBetter: clean(x.youDoBetter, x.youDoBetter),
+    steal: clean(x.steal, x.steal),
+  }));
+  const scores = { ...a.scores };
+  for (const k of SCORE_KEYS) {
+    scores[k] = {
+      ...scores[k],
+      ...(scores[k].hook ? { hook: clean(scores[k].hook!, "") } : {}),
+      summary: clean(scores[k].summary, scores[k].summary),
+      issues: scores[k].issues.map((s) => clean(s)).filter(Boolean),
+      fixes: scores[k].fixes.map((s) => clean(s)).filter(Boolean),
+    };
+  }
+  const growth = a.growth.map((g) => ({
+    ...g,
+    title: clean(g.title, g.title),
+    detail: clean(g.detail, g.detail),
+  }));
+  const objections = a.objections?.map((o) => ({
+    objection: clean(o.objection, o.objection),
+    whyTheyThinkIt: clean(o.whyTheyThinkIt, o.whyTheyThinkIt),
+    suggestedCopy: clean(o.suggestedCopy, o.suggestedCopy),
+  }));
+  const rewrite: Rewrite = {
+    headline: clean(a.rewrite.headline, a.rewrite.headline),
+    subheadline: clean(a.rewrite.subheadline, a.rewrite.subheadline),
+    primaryCta: clean(a.rewrite.primaryCta, a.rewrite.primaryCta),
+    secondaryCta: clean(a.rewrite.secondaryCta, a.rewrite.secondaryCta),
+    valueProps: a.rewrite.valueProps.map((v) => ({ title: clean(v.title, v.title), body: clean(v.body, v.body) })),
+    proofLine: clean(a.rewrite.proofLine, a.rewrite.proofLine),
+    closingLine: clean(a.rewrite.closingLine, a.rewrite.closingLine),
+  };
+
+  if (caught.length) {
+    console.warn(`[analyze] stripped ${caught.length} ungrounded price hallucination(s): ${[...new Set(caught)].join(", ")}`);
+  }
+
+  return {
+    ...a,
+    verdict,
+    roast,
+    blindSpots,
+    comparison,
+    scores,
+    growth,
+    ...(objections ? { objections } : {}),
+    rewrite,
+  };
 }
 
 /**

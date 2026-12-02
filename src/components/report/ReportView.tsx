@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/Brand";
 import { ScoreRing } from "@/components/ScoreRing";
+import { formatPriceRange } from "@/lib/priceFormat";
 import { scoreColor } from "@/lib/site";
 import { SCORE_KEYS, SCORE_META, type FreeReport, type Report, type ScoreKey } from "@/lib/types";
 import { EmailCapture } from "./EmailCapture";
@@ -792,7 +793,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                             {row.you && <span className="font-mono text-[11px] text-faint">{row.domain}</span>}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-ink-2">{row.s.pricing[0] || (row.s.hasPricingPage ? "On pricing page" : <Minus size={14} className="text-faint" aria-label="No" />)}</td>
+                        <td className="px-4 py-3 text-ink-2">
+                          {formatPriceRange(row.s.pricing, row.s.freeOffer, row.s.hasPricingPage) ?? (
+                            <Minus size={14} className="text-faint" aria-label="No" />
+                          )}
+                        </td>
                         <td className="px-4 py-3">{row.s.freeOffer ? <Check size={15} strokeWidth={2.5} className="text-[#12b76a]" aria-label="Yes" /> : <Minus size={14} className="text-faint" aria-label="No" />}</td>
                         <td className="px-4 py-3 tabular-nums text-ink-2">{row.s.proof ? `${row.s.proof} signals` : <Minus size={14} className="text-faint" aria-label="None" />}</td>
                         <td className="max-w-[180px] truncate px-4 py-3 text-ink-2">{row.s.primaryCta ? `“${row.s.primaryCta}”` : <Minus size={14} className="text-faint" aria-label="None" />}</td>
