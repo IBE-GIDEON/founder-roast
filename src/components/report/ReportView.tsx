@@ -36,7 +36,7 @@ type Props = {
   charge?: string | null;
   shareUrl: string;
   tweet: string;
-  cardUrl: string;
+  cardUrl?: string;
   pdfUrl?: string;
   privateUrl?: string;
   notice?: React.ReactNode;
@@ -175,13 +175,21 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
             <span className="hidden truncate font-medium text-ink sm:inline">{free.domain}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Link href="/#roast" className="hidden h-9 items-center rounded-md border border-line bg-white px-3 text-[13px] font-medium text-ink-2 hover:bg-[#f7f8fa] sm:inline-flex">
-              New roast
-            </Link>
-            {unlocked && pdfUrl ? (
-              <a href={pdfUrl} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-3.5 text-[13px] font-medium text-white hover:bg-[#1f242c]">
-                <Download size={14} /> Download PDF
-              </a>
+            {(!unlocked || pdfUrl) && (
+              <Link href="/#roast" className="hidden h-9 items-center rounded-md border border-line bg-white px-3 text-[13px] font-medium text-ink-2 hover:bg-[#f7f8fa] sm:inline-flex">
+                New roast
+              </Link>
+            )}
+            {unlocked ? (
+              pdfUrl ? (
+                <a href={pdfUrl} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-3.5 text-[13px] font-medium text-white hover:bg-[#1f242c]">
+                  <Download size={14} /> Download PDF
+                </a>
+              ) : (
+                <Link href="/#roast" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-3.5 text-[13px] font-medium text-white hover:bg-[#1f242c]">
+                  Roast my startup
+                </Link>
+              )
             ) : (
               <UnlockButton id={free.id} price={price} charge={charge} />
             )}
@@ -322,7 +330,17 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                     . PDF included.
                   </p>
                 </div>
-                <UnlockButton id={free.id} price={price} charge={charge} variant="light" />
+                <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                  <UnlockButton id={free.id} price={price} charge={charge} variant="light" />
+                  <a
+                    href="/r/sample"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[12px] text-white/60 underline-offset-4 transition-colors hover:text-white hover:underline"
+                  >
+                    See a sample full report
+                  </a>
+                </div>
               </div>
             )}
 

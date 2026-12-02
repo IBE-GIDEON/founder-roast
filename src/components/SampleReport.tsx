@@ -1,4 +1,5 @@
-import { Download, Share2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Download, Share2 } from "lucide-react";
 import { ScoreBar, ScoreRing } from "./ScoreRing";
 
 /** Static, clearly-labelled sample of a report, shown inside a browser frame on the landing page. */
@@ -13,12 +14,15 @@ export function SampleReport() {
             <span className="h-2.5 w-2.5 rounded-full bg-[#ffbd2e]" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#28c941]" />
           </div>
-          <div className="mx-auto flex w-full max-w-[420px] items-center justify-center gap-1.5 rounded-md bg-white px-3 py-1 text-[11.5px] text-muted ring-1 ring-line">
+          <Link
+            href="/r/sample"
+            className="mx-auto flex w-full max-w-[420px] items-center justify-center gap-1.5 rounded-md bg-white px-3 py-1 text-[11.5px] text-muted ring-1 ring-line transition-colors hover:text-ink"
+          >
             <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z" />
             </svg>
             founderroast.com/r/sample
-          </div>
+          </Link>
           <span className="hidden rounded-full bg-sky-3/70 px-2.5 py-0.5 text-[11px] font-medium text-[#2c5fa8] sm:block">Sample roast</span>
         </div>
 
@@ -89,6 +93,17 @@ export function SampleReport() {
               <p className="mt-1 text-[15px] font-semibold leading-snug text-ink">Never take call notes again. Your CRM updates itself.</p>
             </div>
           </div>
+        </div>
+
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-line bg-[#fafbfc] px-5 py-3.5 sm:flex-row sm:px-7">
+          <p className="text-[13px] text-muted">Want to see every section before running your own site?</p>
+          <Link
+            href="/r/sample"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-white shadow-[0_6px_16px_-6px_rgba(14,17,22,.5)] transition-transform hover:-translate-y-px"
+          >
+            Inspect a full unlocked sample report
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </div>

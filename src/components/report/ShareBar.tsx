@@ -5,7 +5,7 @@ import { useState } from "react";
 
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-white px-2.5 text-[12.5px] font-medium text-ink-2 transition-colors hover:bg-[#f7f8fa]";
 
-export function ShareBar({ shareUrl, tweet, cardUrl }: { shareUrl: string; tweet: string; cardUrl: string }) {
+export function ShareBar({ shareUrl, tweet, cardUrl }: { shareUrl: string; tweet: string; cardUrl?: string }) {
   const [copied, setCopied] = useState(false);
   const intent = `https://x.com/intent/post?text=${encodeURIComponent(tweet)}&url=${encodeURIComponent(shareUrl)}`;
 
@@ -31,9 +31,11 @@ export function ShareBar({ shareUrl, tweet, cardUrl }: { shareUrl: string; tweet
         {copied ? <Check size={13} className="text-[#16a34a]" /> : <Link2 size={13} />}
         {copied ? "Copied" : "Copy link"}
       </button>
-      <a href={`${cardUrl}?download=1`} className={btn}>
-        <Download size={13} /> Card
-      </a>
+      {cardUrl && (
+        <a href={`${cardUrl}?download=1`} className={btn}>
+          <Download size={13} /> Card
+        </a>
+      )}
     </div>
   );
 }
