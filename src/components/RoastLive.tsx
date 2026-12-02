@@ -10,6 +10,7 @@ type Ev =
   | { t: "step"; text: string; detail?: string; level: Level }
   | { t: "market"; category: string; audience: string }
   | { t: "competitor"; domain: string; name: string; logo: string; status: "found" | "read" | "failed"; headline?: string; note?: string }
+  | { t: "ping" }
   | { t: "done"; id: string; overall: number; href?: string }
   | { t: "error"; error: string };
 
@@ -28,7 +29,7 @@ function prettyHost(raw: string) {
 }
 
 /** Live progress for a new roast (`url`) or a paid fix check (`check` token). */
-export function RoastLive({ url = "", check }: { url?: string; check?: string }) {
+export function RoastLive({ url = "", check, competitors }: { url?: string; check?: string; competitors?: string }) {
   const router = useRouter();
   const isCheck = !!check;
   const [host, setHost] = useState(prettyHost(url));
@@ -62,7 +63,7 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
         const res = await fetch(check ? "/api/recheck" : "/api/roast", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(check ? { token: check } : { url }),
+          body: JSON.stringify(check ? { token: check } : { url, ...(competitors ? { competitors } : {}) }),
         });
         if (!res.ok || !res.body) {
           const j = (await res.json().catch(() => ({}))) as { error?: string };
@@ -81,6 +82,7 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
           } catch {
             return;
           }
+          if (ev.t === "ping") return;
           if (ev.t === "meta") {
             cached.current = ev.cached;
             setHost(ev.domain);
@@ -113,7 +115,7 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
         streamEnded.current = true;
       }
     })();
-  }, [url, check]);
+  }, [url, check, competitors]);
 
   // 2. Reveal events at a readable pace, like someone working through a checklist.
   useEffect(() => {
@@ -126,12 +128,13 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
           continue;
         }
         const fast = cached.current;
+        const ended = streamEnded.current;
         if (ev.t === "step") {
           setLines((l) => [...l, { key: keyRef.current++, text: ev.text, detail: ev.detail, level: ev.level }]);
-          await sleep(fast ? 380 : 1300 + Math.random() * 900);
+          await sleep(fast ? (ended ? 120 : 250) : ended ? 250 : 1300 + Math.random() * 900);
         } else if (ev.t === "market") {
           setMarket({ category: ev.category, audience: ev.audience });
-          await sleep(fast ? 150 : 450);
+          await sleep(fast ? 120 : ended ? 180 : 450);
         } else if (ev.t === "competitor") {
           setComps((cs) => {
             const i = cs.findIndex((c) => c.domain === ev.domain);
@@ -141,10 +144,10 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
             copy[i] = next;
             return copy;
           });
-          await sleep(fast ? 120 : ev.status === "found" ? 420 : 650);
+          await sleep(fast ? 100 : ended ? 180 : ev.status === "found" ? 420 : 650);
         } else if (ev.t === "done") {
           setFinished({ id: ev.id, overall: ev.overall });
-          await sleep(1600);
+          await sleep(fast ? 600 : 1000);
           if (alive) router.replace(ev.href || `/r/${ev.id}`);
           return;
         } else if (ev.t === "error") {

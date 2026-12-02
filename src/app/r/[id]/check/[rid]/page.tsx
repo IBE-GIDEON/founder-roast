@@ -36,6 +36,8 @@ export default async function FixCheckPage({
   const partial = rc.items.filter((i) => i.status === "partial");
   const open = rc.items.filter((i) => i.status === "open");
   const refunded = rc.refund.status === "refunded" || rc.refund.status === "simulated";
+  const refundUsdCents =
+    rc.refund.refundUsdCents ?? (rc.usdCents ? Math.floor(rc.usdCents / 2) : RECHECK_REFUND_USD_CENTS);
   const ordered = [...open, ...partial, ...fixed];
 
   return (
@@ -74,11 +76,11 @@ export default async function FixCheckPage({
             <div className="border-t border-[#abefc6] px-6 py-4 text-[13.5px] text-ink-2 sm:px-8">
               {refunded ? (
                 <>
-                  We&apos;ve refunded <span className="font-semibold">{withUsd(rc.refund.amount, RECHECK_REFUND_USD_CENTS)}</span>, half your fix check, to your original payment method
+                  We&apos;ve refunded <span className="font-semibold">{withUsd(rc.refund.amount, refundUsdCents)}</span>, half your fix check, to your original payment method
                   {rc.refund.status === "simulated" ? " (simulated in development)" : ""}. Refunds to a card can take a few business days to show.
                 </>
               ) : (
-                <>Your half refund ({withUsd(rc.refund.amount, RECHECK_REFUND_USD_CENTS)}) needs a manual review. We&apos;ll process it and email you.</>
+                <>Your half refund ({withUsd(rc.refund.amount, refundUsdCents)}) needs a manual review. We&apos;ll process it and email you.</>
               )}
             </div>
           </section>

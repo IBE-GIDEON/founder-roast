@@ -75,6 +75,10 @@ export interface Competitor {
   headline: string;
   description: string;
   signals?: PageSignals;
+  /** Paths actually read live from this competitor (e.g. ["/", "/pricing", "/features"]). */
+  pagesRead?: string[];
+  /** True when the competitor linked a pricing page that could not be read cleanly. */
+  pricingUnreadable?: boolean;
 }
 
 /** Real user complaint mined from external communities (Reddit, HN, G2). */
@@ -110,7 +114,7 @@ export interface IdeaRoast {
 /** Paid: what the product does vs what competitors offer. */
 export interface FeatureMap {
   yours: string[];
-  gaps: { feature: string; who: string[]; why: string }[];
+  gaps: { feature: string; who: string[]; why: string; competitorEvidence?: string }[];
   unique: string[];
 }
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { analyze, companyName } from "./analyze";
-import { guessMarket, readCompetitor, sameMarket, signalsOf, type CompetitorRead } from "./competitors";
+import { enrichVerifiedCompetitor, guessMarket, readCompetitor, sameMarket, signalsOf, type CompetitorRead } from "./competitors";
 import { aiEnabled, analyzeVisuals } from "./groq";
 import { intelEnabled, mineCompetitorComplaints } from "./intel";
 import { formatPriceRange } from "./priceFormat";
@@ -58,6 +58,7 @@ export type RoastEvent =
   | { t: "step"; text: string; detail?: string; level: TraceLine["level"] }
   | { t: "market"; category: string; audience: string }
   | { t: "competitor"; domain: string; name: string; logo: string; status: "found" | "read" | "failed"; headline?: string; note?: string }
+  | { t: "ping" }
   | { t: "done"; id: string; overall: number; href?: string }
   | { t: "error"; error: string };
 
@@ -92,7 +93,7 @@ export function replay(report: Report, emit: Emit, upToDateSince?: string, subpa
 }
 
 /** Crawl, find competitors, analyse and save. Every real check is emitted as it happens. */
-export async function createReport(input: string, emit: Emit = () => {}): Promise<Report> {
+export async function createReport(input: string, emit: Emit = () => {}, userCompetitors: string[] = []): Promise<Report> {
   const trace: TraceLine[] = [];
   const step = (text: string, level: TraceLine["level"] = "ok", detail?: string) => {
     const line: TraceLine = detail ? { text, detail, level } : { text, level };
@@ -133,6 +134,10 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     prices.length ? "ok" : "warn",
     prices.length ? `${pricing ? new URL(pricing.url).pathname + " · " : ""}${[...new Set(prices)].slice(0, 3).join(", ")}` : "No prices found on the homepage or a pricing page",
   );
+  const featuresPage = crawl.extraPages.find((p) => p.kind === "features");
+  if (featuresPage) {
+    step("Reading your features page", "ok", `${new URL(featuresPage.url).pathname}${featuresPage.h1[0] ? ` · ${q(featuresPage.h1[0], 60)}` : ""}`);
+  }
   const about = crawl.extraPages.find((p) => p.kind === "about");
   if (about) step("Reading your about page", "ok", `${new URL(about.url).pathname}${about.h1[0] ? ` · ${q(about.h1[0], 60)}` : ""}`);
   step(
@@ -147,8 +152,8 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   const capturePromise = canScreenshot ? captureScreenshots(h.url) : Promise.resolve(null);
   if (canScreenshot) step("Capturing desktop & mobile screenshots", "info", "1440×900 desktop · 390×844 mobile");
 
-  // 2. Your market
-  const market = await guessMarket(h, host);
+  // 2. Your market (live search + founder-specified rivals + product profile)
+  const market = await guessMarket(h, host, userCompetitors);
   if (market.category || market.audience) {
     emit({ t: "market", category: market.category, audience: market.audience });
     step("Mapping your market", "info", `${market.category}${market.audience ? ` · for ${market.audience.toLowerCase()}` : ""}`);
@@ -156,49 +161,73 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     step("Mapping your market", "warn", "Couldn't map the category automatically; roasting your page directly");
   }
 
-  // Show four; read up to three more quietly as backups for any that are unreachable or the wrong business.
+  // Show four; read up to six more quietly as backups for any that are unreachable or fail strict 4+/5 verification.
   const MAX_COMPS = 4;
   const seeds = market.seeds.slice(0, MAX_COMPS);
-  const backups = market.seeds.slice(MAX_COMPS, MAX_COMPS + 3);
+  const backups = market.seeds.slice(MAX_COMPS, 10);
   for (const s of seeds) emit({ t: "competitor", domain: s.domain, name: s.name, logo: logoFor(s.domain), status: "found" });
 
   const candidates = [...seeds, ...backups];
   const reads = await Promise.all(candidates.map((s) => readCompetitor(s)));
   const reached = reads.filter((r): r is CompetitorRead => !!r);
-  // A guessed domain can belong to a different company with the same name: check before comparing.
-  const keep = await sameMarket(reached, { name: companyName(crawl), summary: `${h.title}. ${h.metaDescription || h.ogDescription}`, category: market.category, audience: market.audience });
-  const ok = (r: CompetitorRead | null): r is CompetitorRead => !!r && (!keep || keep.has(r.domain));
-  const comps: CompetitorRead[] = [];
+
+  // Strict fail-closed 4+/5 directness check before deep crawling /pricing and /features.
+  const keep = await sameMarket(reached, {
+    name: companyName(crawl),
+    summary: `${h.title}. ${h.metaDescription || h.ogDescription}`,
+    category: market.category,
+    coreJob: market.coreJob,
+    audience: market.audience,
+    platform: market.platform,
+    priceTier: market.priceTier,
+  });
+  const ok = (r: CompetitorRead | null): r is CompetitorRead => !!r && keep.has(r.domain);
+
+  const selected: CompetitorRead[] = [];
   candidates.forEach((s, i) => {
     const r = reads[i];
     const base = { t: "competitor" as const, domain: s.domain, name: s.name, logo: logoFor(s.domain) };
     const isBackup = i >= seeds.length;
     if (isBackup) {
-      // Only surfaces when it fills a gap.
-      if (ok(r) && comps.length < MAX_COMPS) {
+      if (ok(r) && selected.length < MAX_COMPS) {
         emit({ ...base, status: "found" });
         emit({ ...base, status: "read", headline: r.headline });
-        comps.push(r);
+        selected.push(r);
       }
       return;
     }
     if (!r) emit({ ...base, status: "failed" });
-    else if (!ok(r)) emit({ ...base, status: "failed", note: "Different business at this address. Skipped." });
+    else if (!ok(r)) emit({ ...base, status: "failed", note: "Not a direct substitute. Skipped." });
     else {
       emit({ ...base, status: "read", headline: r.headline });
-      comps.push(r);
+      selected.push(r);
     }
   });
   const skipped = reached.filter((r) => !ok(r)).length;
-  if (skipped) console.warn(`[market] skipped ${skipped} unrelated competitor site(s)`);
-  if (comps.length) step(`Found ${comps.length} competitor${comps.length === 1 ? "" : "s"}`, "ok", comps.map((c) => c.name).join(", "));
+  if (skipped) console.warn(`[market] skipped ${skipped} non-direct competitor site(s)`);
+
+  // Phase 2: Deep symmetrical crawl (/pricing + /features) ONLY on verified direct competitors.
+  const comps: CompetitorRead[] = selected.length
+    ? await Promise.all(selected.map((c) => enrichVerifiedCompetitor(c)))
+    : [];
+
+  if (comps.length) step(`Found ${comps.length} verified competitor${comps.length === 1 ? "" : "s"}`, "ok", comps.map((c) => c.name).join(", "));
   for (const c of comps) {
     const s = c.signals;
     const priceLabel = formatPriceRange(s.pricing, s.freeOffer, s.hasPricingPage);
+    const pathsLabel = c.pagesRead.length > 1 ? ` (${c.pagesRead.join(" + ")})` : "";
     step(
-      `Reading ${c.name}'s homepage`,
+      `Reading ${c.name}${pathsLabel}`,
       "ok",
-      `${q(c.headline, 60)} · ${priceLabel ? (priceLabel === "On pricing page" ? "pricing page" : `pricing: ${priceLabel}`) : "no prices shown"} · ${s.freeOffer ? "free plan" : "no free plan"}`,
+      `${q(c.headline, 60)} · ${
+        c.pricingUnreadable
+          ? "pricing page not readable"
+          : priceLabel
+            ? priceLabel === "On pricing page"
+              ? "pricing page"
+              : `pricing: ${priceLabel}`
+            : "no prices shown"
+      } · ${s.freeOffer ? "free plan" : "no free plan"}`,
     );
   }
   if (comps.length) step("Comparing your page with theirs, side by side", "info", `You vs ${comps.map((c) => c.name).join(", ")}`);
@@ -278,7 +307,16 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
       };
     }),
     category: market.category,
-    competitors: comps.map(({ name, domain, logo, headline, description, signals }) => ({ name, domain, logo, headline, description, signals })),
+    competitors: comps.map(({ name, domain, logo, headline, description, signals, pagesRead, pricingUnreadable }) => ({
+      name,
+      domain,
+      logo,
+      headline,
+      description,
+      signals,
+      pagesRead,
+      ...(pricingUnreadable ? { pricingUnreadable: true } : {}),
+    })),
     trace,
     selfSignals: signalsOf(h, pricing?.priceMentions, pricing?.pricingText || pricing?.text || ""),
     idea: strategy.idea,
@@ -307,7 +345,11 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
       description: h.metaDescription || h.ogDescription,
       favicon: h.favicon,
       xHandle: h.xHandle,
-      pagesCrawled: [h.url, ...crawl.extraPages.map((p) => p.url), ...comps.map((c) => `https://${c.domain}/`)],
+      pagesCrawled: [
+        h.url,
+        ...crawl.extraPages.map((p) => p.url),
+        ...comps.flatMap((c) => (c.pagesRead.length ? c.pagesRead : ["/"]).map((p) => `https://${c.domain}${p === "/" ? "/" : p}`)),
+      ],
       ...(h.h1[0] || h.ogTitle || h.title ? { heroH1: (h.h1[0] || h.ogTitle || h.title).slice(0, 180) } : {}),
       ...(h.firstParagraph || h.metaDescription || h.ogDescription
         ? { heroSubheadline: (h.firstParagraph || h.metaDescription || h.ogDescription).slice(0, 280) }
@@ -328,8 +370,13 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
  * Deduplicates concurrent roasts of the same URL on this instance so double-clicks or parallel
  * requests don't crawl and bill the LLM twice.
  */
-export async function runOrJoinReport(url: URL, emit?: Emit, fresh = false): Promise<{ report: Report; joined: boolean }> {
-  const key = cacheKeyFor(url);
+export async function runOrJoinReport(
+  url: URL,
+  emit?: Emit,
+  fresh = false,
+  userCompetitors: string[] = [],
+): Promise<{ report: Report; joined: boolean }> {
+  const key = userCompetitors.length ? `${cacheKeyFor(url)}::${userCompetitors.join(",")}` : cacheKeyFor(url);
   if (!fresh) {
     const running = inflight.get(key);
     if (running) {
@@ -338,7 +385,7 @@ export async function runOrJoinReport(url: URL, emit?: Emit, fresh = false): Pro
       return { report, joined: true };
     }
   }
-  const promise = createReport(url.toString(), emit);
+  const promise = createReport(url.toString(), emit, userCompetitors);
   inflight.set(key, promise);
   try {
     return { report: await promise, joined: false };

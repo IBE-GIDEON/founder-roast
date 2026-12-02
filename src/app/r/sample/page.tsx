@@ -126,6 +126,7 @@ const SAMPLE_REPORT: Report = {
       headline: "Free AI Notetaker. Never take notes again.",
       description: "Free AI meeting assistant that records, transcribes, highlights, and summarizes your Zoom, Google Meet, and Teams calls.",
       signals: { pricing: ["$15/mo"], hasPricingPage: true, freeOffer: true, proof: 19, primaryCta: "Get Fathom Free" },
+      pagesRead: ["/", "/pricing", "/features"],
     },
     {
       name: "Otter",
@@ -134,6 +135,7 @@ const SAMPLE_REPORT: Report = {
       headline: "AI Meeting Agent for instant notes and action items",
       description: "Transcribe meetings in real time, capture slides, and chat with Otter AI across every recorded conversation.",
       signals: { pricing: ["$8.33/mo"], hasPricingPage: true, freeOffer: true, proof: 14, primaryCta: "Start for Free" },
+      pagesRead: ["/", "/pricing"],
     },
     {
       name: "Fireflies",
@@ -142,6 +144,7 @@ const SAMPLE_REPORT: Report = {
       headline: "Automate your meeting notes across every call",
       description: "Transcribe, summarize, search, and analyze team conversations with CRM integrations and talk-track analytics.",
       signals: { pricing: ["$10/mo"], hasPricingPage: true, freeOffer: true, proof: 16, primaryCta: "Get Started Free" },
+      pagesRead: ["/", "/pricing", "/features"],
     },
   ],
   comparison: [

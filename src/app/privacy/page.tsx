@@ -20,7 +20,10 @@ export default function Privacy() {
         and, if needed, refund your report.
       </p>
       <h2>AI processing</h2>
-      <p>The public content of the page you submit is sent to our AI provider (Groq) to generate the analysis. We don&apos;t send them anything about you.</p>
+      <p>
+        The public content of the page you submit is sent to our configured AI providers (such as Groq and Google Gemini) to generate the analysis,
+        and—when a page requires JavaScript rendering—through a page rendering fallback (Jina Reader). We don&apos;t send them anything about you.
+      </p>
       <h2>Cookies</h2>
       <p>After you buy a report we set one cookie that remembers you unlocked it. No ad or tracking cookies.</p>
       <h2>Deleting a report</h2>

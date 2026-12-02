@@ -257,6 +257,8 @@ export interface PageData {
   ctas: string[];
   navLinks: string[];
   bodyText: string;
+  /** Full readable text (up to 25,000 chars) kept separate from prompt snippets for deterministic validation. */
+  fullText: string;
   wordCount: number;
   images: number;
   imagesMissingAlt: number;
@@ -278,7 +280,7 @@ export interface PageData {
   testimonialSignals: number;
   trustPhrases: string[];
   numbers: string[];
-  internal: { pricing: string | null; about: string | null };
+  internal: { pricing: string | null; features: string | null; about: string | null };
   /** The site's own "vs", "alternatives" and "compare" links: who it positions itself against. */
   compareLinks: string[];
   /** Company names on logo images (customers, investors, integrations). */
@@ -287,7 +289,21 @@ export interface PageData {
 }
 
 const CTA_RE =
-  /\b(get started|start|try|sign ?up|join|book|request|schedule|demo|buy|subscribe|download|install|create|launch|claim|get access|waitlist|contact sales|talk to)\b/i;
+  /\b(get started|start|try|sign ?up|join|book|request|schedule|demo|buy|subscribe|download|install|create|launch|claim|get access|waitlist|contact sales|talk to|roast|audit|analy[sz]e|check|explore|watch|see|view)\b/i;
+const NON_CTA_TEXT_RE =
+  /\b(cookie|consent|privacy policy|terms of (service|use)|accept all|reject all|decline|manage preferences|dismiss|skip to (main )?content)\b/i;
+const BRAND_CHROME_SEL = "header, nav, footer, [role='banner'], [role='navigation'], [role='contentinfo']";
+const CTA_SKIP_SEL = `${BRAND_CHROME_SEL}, [class*='cookie' i], [id*='cookie' i], [class*='consent' i], [id*='consent' i], [aria-label*='cookie' i]`;
+const LOGO_WALL_HEADING_RE =
+  /\b(trusted by|used by|loved by|backed by|teams at|powering|customers include|companies (that )?(use|trust)|as seen (in|on)|featured (in|on))\b/i;
+const LOGO_WALL_ATTR_RE =
+  /(^|[\s_-])(logo[-_]?(wall|bar|strip|cloud|grid|marquee|list)|customer[-_]?logos?|client[-_]?logos?|partner[-_]?logos?|trusted[-_]?by)($|[\s_-])/i;
+const TESTIMONIAL_SUBPART_RE =
+  /(^|[\s_-])(author|avatar|name|role|title|meta|byline|header|footer|stars?|rating|icon|img|image|photo|pic|list|grid|wrap|wrapper|section|container|slider|carousel|track|dots|nav|controls|heading|badge|count|score)($|[\s_-])/i;
+const QUOTE_TEXT_RE = /["“][^"”]{18,420}["”]/;
+const STAR_RATING_RE = /★{3,}|⭐{3,}|\b[45](?:\.\d)?\s*\/\s*5\b|\b5\s*stars?\b/i;
+const ATTRIBUTION_RE =
+  /(?:—|–|-\s*)[A-Z][a-z]{1,20}(?:\s+[A-Z][a-z.]{1,20})?|\b[A-Z][a-z]{1,20}\s+[A-Z][a-z]{1,20}\b[\s,·•|–—-]{0,12}(?:CEO|CTO|COO|CFO|CMO|VP|SVP|EVP|Head of|Founder|Co-?[Ff]ounder|Director|Manager|Lead|Engineer|Developer|Designer|Architect|Partner|Owner|President|Product|Marketing|Growth|Operations|at\s+[A-Z])/;
 /** Prices only: "$49/mo", "€9", but not "$19M raised" or "$2.5 billion processed". */
 const PRICE_RE = /[$€£]\s?\d[\d,.]*(?![\d,.])(?!\s?(?:k|m|mm|mn|b|bn|million|billion|trillion)\b)(?:\s?\/\s?(?:mo|month|yr|year|user|seat))?/gi;
 const BILLING_UNIT_RE = /\s?\/\s?(?:mo|month|yr|year|user|seat)\b/i;
@@ -296,7 +312,7 @@ const BILLING_CONTEXT_RE =
 const PRICING_CONTAINER_RE = /pricing|plans|tiers|billing/i;
 
 const TRUST_RE =
-  /(trusted by|loved by|used by|customers|testimonial|reviews?|rated|\d+(\.\d)?\s?\/\s?5|★|stars?|case stud|soc ?2|gdpr|hipaa|iso ?27001|money[- ]back|guarantee|secure|encrypted|backed by|y combinator|as seen (in|on)|featured (in|on))/gi;
+  /(trusted by|loved by|used by|backed by|teams at|y combinator|soc ?2|gdpr|hipaa|iso ?27001|pci[- ]dss|money[- ]back guarantee|\d+(\.\d)?\s?\/\s?5|★|⭐|case stud(?:y|ies)|verified reviews?|g2\b|capterra\b|trustpilot\b|product hunt|as seen (in|on)|featured (in|on))/gi;
 const NUMBER_RE = /\b\d[\d,.]*\s?(?:k|m|\+|%|x)\+?(?:\s(?:users|customers|teams|companies|founders|downloads|reviews|hours|revenue))?/gi;
 
 export function extractPrices(text: string): string[] {
@@ -520,16 +536,114 @@ export function extract(
 
   const images = $("img");
   const imagesMissingAlt = images.filter((_, el) => !($(el).attr("alt") || "").trim()).length;
-  const logoImages = images.filter((_, el) => /logo/i.test(($(el).attr("alt") || "") + ($(el).attr("src") || ""))).length;
+
+  // Count customer/partner logos outside <header>, <nav>, and <footer> so the site's own
+  // navbar/footer brand logo is never miscounted as customer social proof.
+  const contentImages = images.filter((_, el) => !$(el).closest(BRAND_CHROME_SEL).length);
+  const countedLogoImgs = new Set<unknown>();
+  const logoNameRaw: string[] = [];
+  contentImages.each((_, el) => {
+    const alt = $(el).attr("alt") || "";
+    const src = $(el).attr("src") || "";
+    if (/logo/i.test(alt + src)) {
+      countedLogoImgs.add(el);
+      if (alt) logoNameRaw.push(alt);
+    }
+  });
+
+  // Also count inline <svg> (and unlabeled <img>) logo walls inside sections near
+  // "trusted by / used by / loved by / backed by / teams at" headings BEFORE stripping <svg>.
+  const UI_ICON_CLASS_RE = /\b(lucide|heroicon|chevron|arrow|check|star|close|menu|caret|spinner|loader)\b/i;
+  const AVATAR_RE = /\b(avatar|headshot|portrait|profile|founder|author)\b/i;
+  const countedLogoWalls: unknown[] = [];
+  let svgLogoCount = 0;
+
+  $("section, div, ul, figure").each((_, el) => {
+    const node = $(el);
+    if (node.closest(BRAND_CHROME_SEL).length) return;
+    if (countedLogoWalls.some((parent) => $(parent as never).find(el).length > 0)) return;
+
+    const idAttr = node.attr("id") || "";
+    const clsAttr = node.attr("class") || "";
+    const attrHit = LOGO_WALL_ATTR_RE.test(idAttr) || LOGO_WALL_ATTR_RE.test(clsAttr);
+
+    const ownText = clean(node.clone().find("script, style, svg").remove().end().text());
+    if (ownText.length > 420) return; // skip huge multi-section page wrappers
+
+    const leadHeading = clean(node.find("h2, h3, h4, p, span, figcaption").slice(0, 2).text());
+    const prevText = clean(node.prev().text());
+    const headingHit =
+      LOGO_WALL_HEADING_RE.test(leadHeading) ||
+      (ownText.length <= 240 && LOGO_WALL_HEADING_RE.test(ownText)) ||
+      (prevText.length > 0 && prevText.length <= 160 && LOGO_WALL_HEADING_RE.test(prevText));
+
+    if (!attrHit && !headingHit) return;
+
+    const svgs = node.find("svg").filter((__, svgEl) => {
+      const s = $(svgEl);
+      if (s.closest(BRAND_CHROME_SEL).length) return false;
+      const sCls = s.attr("class") || "";
+      const sLabel = clean(s.attr("aria-label") || s.find("title").first().text() || "");
+      if (UI_ICON_CLASS_RE.test(sCls) && !/logo/i.test(sCls + " " + sLabel)) return false;
+      const w = parseFloat(s.attr("width") || "");
+      const h = parseFloat(s.attr("height") || "");
+      if (Number.isFinite(w) && Number.isFinite(h) && w <= 20 && h <= 20 && !sLabel) return false;
+      return true;
+    });
+
+    const wallImgs = node.find("img").filter((__, imgEl) => {
+      if (countedLogoImgs.has(imgEl)) return false;
+      const im = $(imgEl);
+      const metaStr = `${im.attr("alt") || ""} ${im.attr("class") || ""} ${im.attr("src") || ""}`;
+      if (AVATAR_RE.test(metaStr)) return false;
+      const w = parseFloat(im.attr("width") || "");
+      const h = parseFloat(im.attr("height") || "");
+      if (Number.isFinite(w) && Number.isFinite(h) && w <= 20 && h <= 20) return false;
+      return true;
+    });
+
+    const hasNamedSvg = svgs
+      .toArray()
+      .some((svgEl) => !!clean($(svgEl).attr("aria-label") || $(svgEl).find("title").first().text() || "") || /logo/i.test($(svgEl).attr("class") || ""));
+    const validSvgs = svgs.length >= 2 || hasNamedSvg ? Math.min(svgs.length, 16) : 0;
+    const validWallImgs = wallImgs.length >= 2 ? Math.min(wallImgs.length, 16) : 0;
+
+    if (validSvgs > 0 || validWallImgs > 0) {
+      countedLogoWalls.push(el);
+      svgLogoCount += validSvgs;
+      svgs.slice(0, 16).each((__, svgEl) => {
+        const label = clean($(svgEl).attr("aria-label") || $(svgEl).find("title").first().text() || "");
+        if (label) logoNameRaw.push(label);
+      });
+      wallImgs.slice(0, 16).each((__, imgEl) => {
+        countedLogoImgs.add(imgEl);
+        const alt = clean($(imgEl).attr("alt") || "");
+        if (alt) logoNameRaw.push(alt);
+      });
+    }
+  });
+
+  const logoImages = countedLogoImgs.size + svgLogoCount;
   const logoNames = uniq(
-    images
-      .map((_, el) => $(el).attr("alt") || "")
-      .get()
-      .filter((alt) => /logo/i.test(alt))
+    logoNameRaw
       .map((alt) => clean(alt.replace(/\b(company |brand )?logo(type)?\b/gi, "").replace(/[|·–—-]+$/, "")))
       .filter((n) => n.length >= 2 && n.length <= 40 && !/^(logos?|customers?|clients?|partners?|company|brand|image|icon)$/i.test(n)),
     24,
   );
+
+  // Mark cards that contain 4+ inline star SVGs before stripping <svg>, so Tailwind star-rating reviews are recognized.
+  const starRatedCards = new Set<unknown>();
+  $("article, figure, li, div").each((_, el) => {
+    const node = $(el);
+    if (node.closest(BRAND_CHROME_SEL).length) return;
+    const starSvgs = node.find("svg").filter((__, svgEl) => {
+      const s = $(svgEl);
+      const hint = `${s.attr("class") || ""} ${s.attr("aria-label") || ""} ${s.find("title").first().text() || ""}`;
+      return /\bstar\b/i.test(hint);
+    });
+    if (starSvgs.length >= 4 && starSvgs.length <= 10) starRatedCards.add(el);
+  });
+
   const pathWords = (href: string) => {
     try {
       return new URL(href).pathname.replace(/[-_/]+/g, " ");
@@ -581,13 +695,98 @@ export function extract(
       max,
     );
 
-  const ctas = uniq(
-    $("a, button")
-      .map((_, el) => clean($(el).text()))
+  // Extract CTAs inside the hero (section containing H1) and <main>/body FIRST,
+  // skipping <header>, <nav>, <footer>, and cookie banners so ctas[0] is the real hero CTA.
+  // Fall back to header/nav buttons only if zero CTAs exist in hero/main.
+  const ctaTextOf = (el: unknown): string => {
+    const node = $(el as never);
+    const raw = node.is("input") ? node.attr("value") || "" : node.text();
+    return clean(raw);
+  };
+  const isCtaText = (t: string) => t.length > 1 && t.length < 40 && CTA_RE.test(t) && !NON_CTA_TEXT_RE.test(t);
+  const collectCtas = (scope: ReturnType<typeof $>, skipChrome: boolean) =>
+    scope
+      .find("a, button, input[type='submit']")
+      .filter((_, el) => !skipChrome || !$(el).closest(CTA_SKIP_SEL).length)
+      .map((_, el) => ctaTextOf(el))
       .get()
-      .filter((t) => t.length > 1 && t.length < 40 && CTA_RE.test(t)),
-    12,
+      .filter(isCtaText);
+
+  const firstH1 = $("h1")
+    .filter((_, el) => !$(el).closest(CTA_SKIP_SEL).length)
+    .first();
+  const heroContainer = firstH1.length
+    ? firstH1.closest("section, article, [class*='hero' i], [id*='hero' i], main > div, main")
+    : $("");
+  const heroCtas = heroContainer.length ? collectCtas(heroContainer, true) : [];
+  const mainScope = $("main").length ? $("main") : $("body");
+  const mainCtas = collectCtas(mainScope, true);
+  const bodyNonChromeCtas = $("main").length ? collectCtas($("body"), true) : [];
+  const primaryPool = uniq([...heroCtas, ...mainCtas, ...bodyNonChromeCtas], 12);
+  const ctas = primaryPool.length
+    ? primaryPool
+    : uniq(
+        $("header, nav")
+          .find("a, button")
+          .filter((_, el) => !$(el).closest("[class*='cookie' i], [id*='cookie' i], [class*='consent' i], [id*='consent' i]").length)
+          .map((_, el) => ctaTextOf(el))
+          .get()
+          .filter(isCtaText),
+        12,
+      );
+
+  // Testimonial signals:
+  // 1) Deduplicated leaf testimonial/review/quote blocks (never inflating nested children inside 1 card).
+  // 2) Tailwind/utility-class cards with quoted copy + person/role attribution or star ratings.
+  const semanticCandidates = $("blockquote, [class*='testimonial' i], [class*='review' i], [class*='quote' i]")
+    .filter((_, el) => {
+      const node = $(el);
+      if (node.closest(BRAND_CHROME_SEL).length) return false;
+      const tag = (el.tagName || "").toLowerCase();
+      if (tag !== "blockquote") {
+        const cls = node.attr("class") || "";
+        if (TESTIMONIAL_SUBPART_RE.test(cls) && !/(^|[\s_-])(card|item|box|block|body|text)($|[\s_-])/i.test(cls)) {
+          return false;
+        }
+      }
+      const txt = clean(node.text());
+      return txt.length >= 25 && txt.length <= 1500;
+    })
+    .toArray();
+
+  // Keep leaf candidates only so a single nested card (<div class="testimonial-card"><blockquote class="testimonial-quote">)
+  // counts once, while a grid of 3 cards counts 3.
+  const semanticTestimonials = semanticCandidates.filter(
+    (el) => !semanticCandidates.some((other) => other !== el && $(el).find(other).length > 0),
   );
+
+  // Tailwind utility-class sites often have zero semantic "testimonial" classes.
+  const tailwindCandidates = $("article, figure, li, div")
+    .filter((_, el) => {
+      const node = $(el);
+      if (node.closest(BRAND_CHROME_SEL).length) return false;
+      if (
+        semanticTestimonials.some(
+          (st) => st === el || $(st).find(el).length > 0 || node.find(st).length > 0,
+        )
+      ) {
+        return false;
+      }
+      const txt = clean(node.text());
+      if (txt.length < 35 || txt.length > 650) return false;
+      const hasQuote = QUOTE_TEXT_RE.test(txt);
+      const hasStars = STAR_RATING_RE.test(txt) || starRatedCards.has(el);
+      const hasAttribution = ATTRIBUTION_RE.test(txt);
+      return (hasQuote && (hasAttribution || hasStars)) || (hasStars && hasAttribution);
+    })
+    .toArray();
+
+  const tailwindTestimonials = tailwindCandidates
+    .filter((el) => !tailwindCandidates.some((other) => other !== el && $(el).find(other).length > 0))
+    .slice(0, 12);
+
+  const testimonialSignals = semanticTestimonials.length + tailwindTestimonials.length;
+
   const navLinks = textOf("nav a, header a", 14, 40);
   const firstParagraph =
     $("p")
@@ -603,6 +802,13 @@ export function extract(
 
   const trustPhrases = uniq((bodyText.match(TRUST_RE) || []).map((s) => s.toLowerCase()), 12);
   const numbers = uniq(bodyText.match(NUMBER_RE) || [], 10);
+  const h1 = textOf("h1", 4);
+  const wordCount = bodyText.split(" ").filter(Boolean).length;
+  const hasSpaShell = /\bid\s*=\s*["'](?:__next|root|app)["']|data-framer/i.test(html);
+  const likelyJsRendered =
+    bodyText.length < 300 ||
+    (h1.length === 0 && bodyText.length < 1200) ||
+    (hasSpaShell && wordCount < 80);
 
   return {
     url: pageUrl.toString(),
@@ -619,14 +825,15 @@ export function extract(
     viewport: !!$('meta[name="viewport"]').attr("content"),
     favicon: abs(iconHref) || new URL("/favicon.ico", pageUrl).toString(),
     xHandle,
-    h1: textOf("h1", 4),
+    h1,
     h2: textOf("h2", 14),
     h3: textOf("h3", 16, 120),
     ...(firstParagraph ? { firstParagraph } : {}),
     ctas,
     navLinks,
     bodyText: bodyText.slice(0, 9000),
-    wordCount: bodyText.split(" ").filter(Boolean).length,
+    fullText: bodyText.slice(0, 25_000),
+    wordCount,
     images: images.length,
     imagesMissingAlt,
     logoImages,
@@ -643,20 +850,23 @@ export function extract(
     priceMentions: pricingInfo.priceMentions,
     pricingText: pricingInfo.pricingText,
     hasPricingSection: pricingInfo.hasPricingSection,
-    testimonialSignals: $("blockquote, [class*='testimonial' i], [class*='review' i], [class*='quote' i]").length,
+    testimonialSignals,
     trustPhrases,
     numbers,
     internal: {
       pricing: findInternal(/^\/(pricing|plans)(\/|$)/i, /pricing|plans/i),
+      features: findInternal(/^\/(features|product|capabilities)(\/|$)/i, /\b(features|capabilities)\b/i),
       about: findInternal(/^\/(about|team|company)(\/|$)/i, /about|team|company/i),
     },
     compareLinks,
     logoNames,
-    likelyJsRendered: bodyText.length < 300,
+    likelyJsRendered,
   };
 }
 
 // ── JS-rendered fallback ─────────────────────────────────────────────
+
+const WAF_CHALLENGE_RE = /\b(just a moment|attention required!?\s*\|\s*cloudflare|checking your browser|enable javascript and cookies to continue|access denied)\b/i;
 
 export async function readerFallback(url: URL, timeoutMs = 20_000): Promise<string | null> {
   const ctrl = new AbortController();
@@ -667,7 +877,9 @@ export async function readerFallback(url: URL, timeoutMs = 20_000): Promise<stri
     const res = await fetch(`https://r.jina.ai/${url.toString()}`, { headers, signal: ctrl.signal, cache: "no-store" });
     if (!res.ok) return null;
     const text = (await res.text()).trim();
-    return text.length >= 120 ? text.slice(0, 9000) : null;
+    if (text.length < 120) return null;
+    if (text.length < 600 && WAF_CHALLENGE_RE.test(text)) return null;
+    return text.slice(0, 9000);
   } catch {
     return null;
   } finally {
@@ -692,10 +904,10 @@ function extractMarkdownPricingSection(md: string): string {
 }
 
 /**
- * When a SPA returned an empty HTML shell and Jina Reader rendered it, backfill headings, CTAs,
- * prices, trust signals, internal links and plain text so market discovery and scoring work properly.
+ * When a SPA returned an empty/partial HTML shell or a WAF returned 403/503 and Jina Reader rendered it,
+ * backfill headings, CTAs, prices, trust signals, internal links and plain text so market discovery and scoring work properly.
  */
-function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL): PageData {
+export function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL): PageData {
   const titleMatch = renderedText.match(/^Title:\s*(.+)$/m);
   const bodyMd = renderedText.replace(/^[\s\S]*?Markdown Content:\s*\n/i, "");
   const lines = bodyMd.split(/\r?\n/);
@@ -742,8 +954,16 @@ function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL):
     h1: home.h1.length ? home.h1 : mdHeadings("# ", 4),
     h2: home.h2.length ? home.h2 : mdHeadings("## ", 14),
     h3: home.h3.length ? home.h3 : mdHeadings("### ", 16, 120),
-    ctas: home.ctas.length ? home.ctas : uniq(mdLinks.map((l) => l.text).filter((t) => t.length > 1 && t.length < 40 && CTA_RE.test(t)), 12),
+    ctas: home.ctas.length
+      ? home.ctas
+      : uniq(
+          mdLinks
+            .map((l) => l.text)
+            .filter((t) => t.length > 1 && t.length < 40 && CTA_RE.test(t) && !NON_CTA_TEXT_RE.test(t)),
+          12,
+        ),
     bodyText: plainText.slice(0, 9000) || home.bodyText,
+    fullText: (plainText.length > home.fullText.length ? plainText : home.fullText).slice(0, 25_000),
     wordCount: Math.max(home.wordCount, plainText.split(" ").filter(Boolean).length),
     priceMentions: uniq([...home.priceMentions, ...mdPrices], 10),
     pricingText: home.pricingText || mdPricingSection,
@@ -755,6 +975,7 @@ function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL):
     hasContact: home.hasContact || mdLinks.some((l) => /^mailto:|contact|support/i.test(l.href)) || /contact|support@/.test(lower),
     internal: {
       pricing: home.internal.pricing || findMdInternal(/^\/(pricing|plans)(\/|$)/i, /pricing|plans/i),
+      features: home.internal.features || findMdInternal(/^\/(features|product|capabilities)(\/|$)/i, /\b(features|capabilities)\b/i),
       about: home.internal.about || findMdInternal(/^\/(about|team|company)(\/|$)/i, /about|team|company/i),
     },
   };
@@ -765,59 +986,115 @@ function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL):
 export interface CrawlResult {
   home: PageData;
   extraPages: {
-    kind: "pricing" | "about";
+    kind: "pricing" | "features" | "about";
     url: string;
     h1: string[];
     h2: string[];
     text: string;
+    fullText?: string;
     pricingText?: string;
     priceMentions: string[];
   }[];
   renderedText: string | null;
 }
 
+/** Combined full crawled text of the startup (homepage + /pricing + /features + /about) for deterministic validation. */
+export function fullStartupText(c: CrawlResult): string {
+  const h = c.home;
+  return [
+    h.title,
+    h.metaDescription,
+    h.ogDescription,
+    ...h.h1,
+    ...h.h2,
+    ...h.h3,
+    h.fullText || h.bodyText,
+    h.pricingText,
+    c.renderedText || "",
+    ...c.extraPages.map((p) => `${p.h1.join(" ")} ${p.h2.join(" ")} ${p.pricingText || ""} ${p.fullText || p.text}`),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export async function crawlSite(url: URL): Promise<CrawlResult> {
   const first = await safeFetch(url);
-  if (first.status >= 400) {
-    throw new CrawlError(`${first.finalUrl.hostname} returned an error (${first.status}). Is the site up?`, 422);
-  }
-  let home = extract(first.html, first.finalUrl, { status: first.status, ms: first.ms, bytes: first.bytes });
+  let home: PageData;
   let renderedText: string | null = null;
 
-  if (home.likelyJsRendered) {
+  if (first.status === 403 || first.status === 503) {
+    // Common Cloudflare / WAF bot block: try Jina Reader before giving up on a live site.
     renderedText = await readerFallback(first.finalUrl);
     if (!renderedText) {
-      throw new CrawlError("Your site renders entirely in JavaScript and we couldn't read it. Try again in a minute.", 422);
+      throw new CrawlError(`${first.finalUrl.hostname} returned an error (${first.status}). Is the site up?`, 422);
     }
-    home = enrichFromRendered(home, renderedText, first.finalUrl);
+    const base = extract("", first.finalUrl, { status: first.status, ms: first.ms, bytes: first.bytes });
+    home = enrichFromRendered(base, renderedText, first.finalUrl);
+  } else if (first.status >= 400) {
+    throw new CrawlError(`${first.finalUrl.hostname} returned an error (${first.status}). Is the site up?`, 422);
+  } else {
+    home = extract(first.html, first.finalUrl, { status: first.status, ms: first.ms, bytes: first.bytes });
+    if (home.likelyJsRendered) {
+      renderedText = await readerFallback(first.finalUrl);
+      if (renderedText) {
+        home = enrichFromRendered(home, renderedText, first.finalUrl);
+      } else if (home.bodyText.length < 300) {
+        throw new CrawlError("Your site renders entirely in JavaScript and we couldn't read it. Try again in a minute.", 422);
+      }
+    }
   }
 
-  const extras = (["pricing", "about"] as const)
+  const extras = (["pricing", "features", "about"] as const)
     .map((kind) => ({ kind, href: home.internal[kind] }))
-    .filter((x): x is { kind: "pricing" | "about"; href: string } => !!x.href && !samePage(x.href, home.url));
+    .filter((x): x is { kind: "pricing" | "features" | "about"; href: string } => !!x.href && !samePage(x.href, home.url));
 
   const extraPages = await Promise.all(
     extras.map(async ({ kind, href }) => {
       try {
         const targetUrl = new URL(href);
         const f = await safeFetch(targetUrl, 8000);
+        if (f.status === 403 || f.status === 503) {
+          if (kind === "about") return null;
+          const md = await readerFallback(f.finalUrl, 10_000);
+          if (!md) return null;
+          const bodyMd = md.replace(/^[\s\S]*?Markdown Content:\s*\n/i, "");
+          const cleanMd = stripMd((kind === "pricing" ? stripPricingMarkdown(bodyMd) : bodyMd).replace(/^#{1,6}\s+/gm, ""));
+          if (cleanMd.length < 80) return null;
+          return {
+            kind,
+            url: f.finalUrl.toString(),
+            h1: [],
+            h2: [],
+            text: cleanMd.slice(0, 3500),
+            fullText: cleanMd.slice(0, 25_000),
+            ...(kind === "pricing" ? { pricingText: cleanMd.slice(0, 1500) } : {}),
+            priceMentions: kind === "pricing" ? extractPrices(cleanMd) : [],
+          };
+        }
         if (f.status >= 400) return null;
         const p = extract(f.html, f.finalUrl, { status: f.status, ms: f.ms, bytes: f.bytes }, { isPricingPage: kind === "pricing" });
-        let text = p.bodyText.slice(0, 2500);
+        let text = p.bodyText.slice(0, 3500);
+        let fullText = p.fullText;
         let pricingText = p.pricingText;
         let priceMentions = p.priceMentions;
 
-        // JS-rendered pricing pages or interactive plan toggles: fall back to Jina Reader when thin or zero prices.
-        if (kind === "pricing" && (p.bodyText.length < 400 || p.priceMentions.length === 0)) {
+        // JS-rendered pricing/features pages or interactive plan toggles: fall back to Jina Reader when thin or zero prices.
+        if (
+          (kind === "pricing" && (p.bodyText.length < 400 || p.priceMentions.length === 0)) ||
+          (kind === "features" && p.likelyJsRendered)
+        ) {
           const md = await readerFallback(f.finalUrl, 12_000);
           if (md) {
             const bodyMd = md.replace(/^[\s\S]*?Markdown Content:\s*\n/i, "");
-            const cleanPricingMd = stripMd(stripPricingMarkdown(bodyMd).replace(/^#{1,6}\s+/gm, ""));
-            if (cleanPricingMd.length >= 80) {
-              const mdPrices = extractPrices(cleanPricingMd);
-              if (mdPrices.length) priceMentions = uniq([...priceMentions, ...mdPrices], 10);
-              if (cleanPricingMd.length > text.length) text = cleanPricingMd.slice(0, 2500);
-              if (!pricingText || cleanPricingMd.length > pricingText.length) pricingText = cleanPricingMd.slice(0, 1500);
+            const cleanMd = stripMd((kind === "pricing" ? stripPricingMarkdown(bodyMd) : bodyMd).replace(/^#{1,6}\s+/gm, ""));
+            if (cleanMd.length >= 80) {
+              if (kind === "pricing") {
+                const mdPrices = extractPrices(cleanMd);
+                if (mdPrices.length) priceMentions = uniq([...priceMentions, ...mdPrices], 10);
+                if (!pricingText || cleanMd.length > pricingText.length) pricingText = cleanMd.slice(0, 1500);
+              }
+              if (cleanMd.length > text.length) text = cleanMd.slice(0, 3500);
+              if (cleanMd.length > fullText.length) fullText = cleanMd.slice(0, 25_000);
             }
           }
         }
@@ -826,8 +1103,9 @@ export async function crawlSite(url: URL): Promise<CrawlResult> {
           kind,
           url: p.url,
           h1: p.h1,
-          h2: p.h2.slice(0, 8),
+          h2: p.h2.slice(0, 10),
           text,
+          fullText,
           ...(kind === "pricing" && pricingText ? { pricingText } : {}),
           priceMentions,
         };

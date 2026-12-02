@@ -1,5 +1,6 @@
 import "server-only";
 import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { formatPriceRange } from "./priceFormat";
 import { SCORE_KEYS, SCORE_META, type Report } from "./types";
 import { scoreColor, SITE_NAME } from "./site";
 
@@ -31,6 +32,22 @@ function safePdfText(input: string): string {
     .trim();
 }
 
+function clip(input: string, max: number): string {
+  const clean = safePdfText(input);
+  return clean.length > max ? `${clean.slice(0, max - 3).trimEnd()}...` : clean;
+}
+
+function concisePagePath(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./i, "");
+    const path = u.pathname === "/" ? "" : u.pathname.replace(/\/+$/, "");
+    return clip(`${host}${path}`, 58);
+  } catch {
+    return clip(rawUrl.replace(/^https?:\/\/(www\.)?/i, ""), 58);
+  }
+}
+
 const ink = "#0e1116";
 const muted = "#5b6474";
 const line = "#e6e9ef";
@@ -39,20 +56,27 @@ const sky = "#4f8fe6";
 const s = StyleSheet.create({
   page: { paddingTop: 48, paddingBottom: 64, paddingHorizontal: 48, fontFamily: "Helvetica", fontSize: 10.5, color: ink, lineHeight: 1.5 },
   cover: { padding: 0, fontFamily: "Helvetica", color: ink },
-  coverSky: { backgroundColor: "#8fb9ef", height: 330, paddingHorizontal: 48, paddingTop: 56, position: "relative" },
-  brand: { fontSize: 11, fontFamily: "Helvetica-Bold", color: "#ffffff", letterSpacing: 0.4 },
-  coverTitle: { fontSize: 30, fontFamily: "Helvetica-Bold", color: "#ffffff", marginTop: 60, lineHeight: 1.15 },
-  coverSub: { fontSize: 12, color: "#eef4fd", marginTop: 10 },
-  scoreCard: { marginHorizontal: 48, marginTop: -70, backgroundColor: "#ffffff", borderRadius: 14, padding: 28, borderWidth: 1, borderColor: line, flexDirection: "row", alignItems: "center" },
-  bigScore: { fontSize: 64, fontFamily: "Helvetica-Bold", lineHeight: 1 },
-  bigScoreOf: { fontSize: 14, color: muted, marginTop: 4 },
-  verdict: { fontSize: 16, fontFamily: "Helvetica-Bold", marginBottom: 6 },
-  roast: { fontSize: 11.5, color: "#30363f", fontFamily: "Helvetica-Oblique", lineHeight: 1.5 },
-  grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: 48, marginTop: 24, gap: 10 },
-  gridItem: { width: "48.5%", borderWidth: 1, borderColor: line, borderRadius: 10, padding: 14 },
-  gridLabel: { fontSize: 9, color: muted, textTransform: "uppercase", letterSpacing: 0.8 },
-  gridScore: { fontSize: 24, fontFamily: "Helvetica-Bold", marginTop: 4 },
-  bar: { height: 4, backgroundColor: "#eef1f5", borderRadius: 2, marginTop: 8 },
+  coverSky: { backgroundColor: "#8fb9ef", height: 250, paddingHorizontal: 48, paddingTop: 40, position: "relative" },
+  brand: { fontSize: 10.5, fontFamily: "Helvetica-Bold", color: "#ffffff", letterSpacing: 0.4 },
+  coverTitle: { fontSize: 26, fontFamily: "Helvetica-Bold", color: "#ffffff", marginTop: 32, lineHeight: 1.15 },
+  coverSub: { fontSize: 11.5, color: "#eef4fd", marginTop: 8 },
+  scoreCard: { marginHorizontal: 48, marginTop: -56, backgroundColor: "#ffffff", borderRadius: 12, padding: 20, borderWidth: 1, borderColor: line, flexDirection: "row", alignItems: "center" },
+  bigScore: { fontSize: 52, fontFamily: "Helvetica-Bold", lineHeight: 1 },
+  bigScoreOf: { fontSize: 12, color: muted, marginTop: 4 },
+  verdict: { fontSize: 14.5, fontFamily: "Helvetica-Bold", marginBottom: 5 },
+  roast: { fontSize: 10.5, color: "#30363f", fontFamily: "Helvetica-Oblique", lineHeight: 1.45 },
+  grid: { flexDirection: "row", marginHorizontal: 48, marginTop: 16, gap: 6 },
+  gridItem: { flex: 1, borderWidth: 1, borderColor: line, borderRadius: 8, padding: 9, backgroundColor: "#ffffff" },
+  gridLabel: { fontSize: 7.5, color: muted, textTransform: "uppercase", letterSpacing: 0.6 },
+  gridScore: { fontSize: 20, fontFamily: "Helvetica-Bold", marginTop: 3 },
+  gridHook: { fontSize: 7.5, color: muted, marginTop: 5, lineHeight: 1.3 },
+  bar: { height: 3, backgroundColor: "#eef1f5", borderRadius: 2, marginTop: 5 },
+  table: { borderWidth: 1, borderColor: line, borderRadius: 8, marginBottom: 14, overflow: "hidden" },
+  tableHead: { flexDirection: "row", backgroundColor: "#fafbfc", borderBottomWidth: 1, borderBottomColor: line, paddingVertical: 6, paddingHorizontal: 8 },
+  tableRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: line, paddingVertical: 6, paddingHorizontal: 8, alignItems: "center" },
+  tableRowYou: { backgroundColor: "#f5f9ff" },
+  th: { fontSize: 7.5, color: muted, fontFamily: "Helvetica-Bold", textTransform: "uppercase", letterSpacing: 0.5 },
+  td: { fontSize: 8.5, color: "#30363f", paddingRight: 6 },
   h2: { fontSize: 18, fontFamily: "Helvetica-Bold", marginBottom: 4 },
   h3: { fontSize: 12.5, fontFamily: "Helvetica-Bold", marginTop: 14, marginBottom: 6 },
   eyebrow: { fontSize: 9, color: sky, fontFamily: "Helvetica-Bold", letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 6 },
@@ -102,46 +126,61 @@ function Footer({ host, domain }: { host: string; domain: string }) {
 
 function ReportPdf({ r, host }: { r: Report; host: string }) {
   const date = new Date(r.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  const pages = r.site.pagesCrawled.slice(0, 6);
+  const pages = r.site.pagesCrawled.slice(0, 4).map(concisePagePath);
   const extraPagesCount = Math.max(0, r.site.pagesCrawled.length - pages.length);
+  const coverScores: { key: string; label: string; score: number; hook: string }[] = [
+    ...SCORE_KEYS.map((k) => ({
+      key: k,
+      label: SCORE_META[k].label,
+      score: r.scores[k].score,
+      hook: r.scores[k].hook || "",
+    })),
+    ...(r.idea
+      ? [{ key: "idea", label: "Idea", score: r.idea.score, hook: r.idea.verdict }]
+      : []),
+  ];
+  const compWithSignals = r.competitors.filter((c) => c.signals);
+  const showPageVsPage = !!(r.selfSignals && compWithSignals.length > 0);
+
   return (
     <Document title={`${SITE_NAME}: ${safePdfText(r.domain)}`} author={SITE_NAME} subject="Landing page roast">
       {/* Cover */}
       <Page size="A4" style={s.cover}>
         <View style={s.coverSky}>
           <Text style={s.brand}>{SITE_NAME.toUpperCase()}</Text>
-          <Text style={s.coverTitle}>The full roast of{"\n"}{safePdfText(r.domain)}</Text>
+          <Text style={s.coverTitle}>The full roast of{"\n"}{clip(r.domain, 42)}</Text>
           <Text style={s.coverSub}>
-            {safePdfText(r.company)} · {date}
+            {clip(r.company, 40)} · {date}
           </Text>
         </View>
         <View style={s.scoreCard}>
-          <View style={{ width: 130 }}>
+          <View style={{ width: 112 }}>
             <Text style={[s.bigScore, { color: scoreColor(r.overall) }]}>{r.overall}</Text>
             <Text style={s.bigScoreOf}>overall / 100</Text>
           </View>
-          <View style={{ flex: 1, paddingLeft: 16, borderLeftWidth: 1, borderLeftColor: line }}>
-            <Text style={s.verdict}>{safePdfText(r.verdict)}</Text>
-            <Text style={s.roast}>“{safePdfText(r.roast)}”</Text>
+          <View style={{ flex: 1, paddingLeft: 14, borderLeftWidth: 1, borderLeftColor: line }}>
+            <Text style={s.verdict}>{clip(r.verdict, 80)}</Text>
+            <Text style={s.roast}>“{clip(r.roast, 190)}”</Text>
           </View>
         </View>
         <View style={s.grid}>
-          {SCORE_KEYS.map((k) => (
-            <View key={k} style={s.gridItem}>
-              <Text style={s.gridLabel}>{SCORE_META[k].label}</Text>
-              <Text style={[s.gridScore, { color: scoreColor(r.scores[k].score) }]}>{r.scores[k].score}</Text>
+          {coverScores.map((c) => (
+            <View key={c.key} style={s.gridItem}>
+              <Text style={s.gridLabel}>{c.label}</Text>
+              <Text style={[s.gridScore, { color: scoreColor(c.score) }]}>{c.score}</Text>
               <View style={s.bar}>
-                <View style={{ height: 4, borderRadius: 2, width: `${r.scores[k].score}%`, backgroundColor: scoreColor(r.scores[k].score) }} />
+                <View style={{ height: 3, borderRadius: 2, width: `${c.score}%`, backgroundColor: scoreColor(c.score) }} />
               </View>
+              {c.hook ? <Text style={s.gridHook}>{clip(c.hook, 50)}</Text> : null}
             </View>
           ))}
         </View>
-        <View style={{ marginHorizontal: 48, marginTop: 22 }}>
+        <View style={{ marginHorizontal: 48, marginTop: 18 }}>
           <Text style={s.eyebrow}>What they do</Text>
-          <Text style={s.p}>{safePdfText(r.oneLiner)}</Text>
+          <Text style={[s.p, { fontSize: 10 }]}>{clip(r.oneLiner, 150)}</Text>
           <Text style={[s.eyebrow, { marginTop: 10 }]}>Pages analysed</Text>
-          <Text style={[s.p, { fontSize: 9, color: muted }]}>
-            {pages.map(safePdfText).join("\n")}
+          <Text style={[s.p, { fontSize: 9, color: muted, lineHeight: 1.45 }]}>
+            {pages.join("\n")}
             {extraPagesCount > 0 ? `\n+ ${extraPagesCount} more` : ""}
           </Text>
         </View>
@@ -167,13 +206,61 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
         {r.competitors.length > 0 && (
           <View>
             <Text style={[s.eyebrow, { marginTop: 16 }]}>Part 2</Text>
-            <Text style={[s.h2, { marginBottom: 14 }]}>You vs. your competitors</Text>
+            <Text style={[s.h2, { marginBottom: 12 }]}>You vs. your competitors</Text>
+            {showPageVsPage && r.selfSignals && (
+              <View style={s.table} wrap={false}>
+                <View style={s.tableHead}>
+                  <Text style={[s.th, { flex: 1.6 }]}>Page vs page · Site</Text>
+                  <Text style={[s.th, { flex: 1.3 }]}>Prices shown</Text>
+                  <Text style={[s.th, { flex: 0.7 }]}>Free</Text>
+                  <Text style={[s.th, { flex: 0.85 }]}>Proof</Text>
+                  <Text style={[s.th, { flex: 1.3 }]}>Main button</Text>
+                </View>
+                {[
+                  { name: `You (${r.domain})`, sig: r.selfSignals, you: true, pricingUnreadable: false },
+                  ...compWithSignals.map((c) => ({ name: c.name, sig: c.signals!, you: false, pricingUnreadable: !!c.pricingUnreadable })),
+                ].map((row, idx, arr) => {
+                  const priceStr = row.pricingUnreadable
+                    ? "Pricing page not readable"
+                    : formatPriceRange(row.sig.pricing, row.sig.freeOffer, row.sig.hasPricingPage) ?? "-";
+                  const isLast = idx === arr.length - 1;
+                  return (
+                    <View
+                      key={`${row.you ? "you" : "comp"}-${idx}-${row.name}`}
+                      style={[
+                        s.tableRow,
+                        ...(row.you ? [s.tableRowYou] : []),
+                        ...(isLast ? [{ borderBottomWidth: 0 }] : []),
+                      ]}
+                    >
+                      <Text style={[s.td, { flex: 1.6, fontFamily: row.you ? "Helvetica-Bold" : "Helvetica", color: ink }]}>
+                        {clip(row.name, 28)}
+                      </Text>
+                      <Text style={[s.td, { flex: 1.3 }]}>{clip(priceStr, 26)}</Text>
+                      <Text style={[s.td, { flex: 0.7, color: row.sig.freeOffer ? "#067647" : muted }]}>
+                        {row.sig.freeOffer ? "Yes" : "No"}
+                      </Text>
+                      <Text style={[s.td, { flex: 0.85 }]}>{row.sig.proof ? `${row.sig.proof} signals` : "-"}</Text>
+                      <Text style={[s.td, { flex: 1.3, paddingRight: 0 }]}>
+                        {row.sig.primaryCta ? clip(row.sig.primaryCta, 24) : "-"}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
             {r.competitors.map((c) => {
               const ins = r.comparison.find((x) => x.domain === c.domain);
+              const readLabel = (c.pagesRead && c.pagesRead.length ? c.pagesRead : ["/"])
+                .map((p) => (p === "/" ? "homepage" : p))
+                .join(" + ");
               return (
                 <View key={c.domain} style={s.growth} wrap={false}>
                   <Text style={{ fontSize: 12.5, fontFamily: "Helvetica-Bold" }}>
                     {safePdfText(c.name)} <Text style={{ color: muted, fontFamily: "Helvetica", fontSize: 10 }}>· {safePdfText(c.domain)}</Text>
+                  </Text>
+                  <Text style={{ fontSize: 8, color: muted, marginTop: 2 }}>
+                    {`Checked ${readLabel}${c.pricingUnreadable ? " · Pricing page not readable" : ""}`}
                   </Text>
                   <Text style={[s.p, { color: muted, marginTop: 3 }]}>Their headline: “{safePdfText(c.headline)}”</Text>
                   {ins?.whyWinning ? <Text style={[s.p, { marginTop: 3 }]}>Why they&apos;re winning: {safePdfText(ins.whyWinning)}</Text> : null}
@@ -427,22 +514,26 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
         <Text style={s.h2}>Landing page rewrite</Text>
         <Text style={[s.p, { color: muted }]}>Copy you can paste into your hero today. Replace anything in [brackets] with your real numbers.</Text>
         <View style={s.rewriteBox}>
-          <Text style={s.rwHeadline}>{safePdfText(r.rewrite.headline)}</Text>
-          <Text style={s.rwSub}>{safePdfText(r.rewrite.subheadline)}</Text>
-          <View style={s.rwCtas}>
-            <Text style={s.ctaDark}>{safePdfText(r.rewrite.primaryCta)}</Text>
-            <Text style={s.ctaLight}>{safePdfText(r.rewrite.secondaryCta)}</Text>
-          </View>
-          <Text style={{ fontSize: 9.5, color: muted, marginTop: 12 }}>{safePdfText(r.rewrite.proofLine)}</Text>
-          <View style={s.vpRow}>
-            {r.rewrite.valueProps.map((v, i) => (
-              <View key={i} style={s.vp}>
-                <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 4 }}>{safePdfText(v.title)}</Text>
-                <Text style={{ color: "#3b4250", fontSize: 9.5 }}>{safePdfText(v.body)}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={{ marginTop: 18, fontSize: 13, fontFamily: "Helvetica-Bold" }}>{safePdfText(r.rewrite.closingLine)}</Text>
+          {r.rewrite.headline ? <Text style={s.rwHeadline}>{safePdfText(r.rewrite.headline)}</Text> : null}
+          {r.rewrite.subheadline ? <Text style={s.rwSub}>{safePdfText(r.rewrite.subheadline)}</Text> : null}
+          {(r.rewrite.primaryCta || r.rewrite.secondaryCta) && (
+            <View style={s.rwCtas}>
+              {r.rewrite.primaryCta ? <Text style={s.ctaDark}>{safePdfText(r.rewrite.primaryCta)}</Text> : null}
+              {r.rewrite.secondaryCta ? <Text style={s.ctaLight}>{safePdfText(r.rewrite.secondaryCta)}</Text> : null}
+            </View>
+          )}
+          {r.rewrite.proofLine ? <Text style={{ fontSize: 9.5, color: muted, marginTop: 12 }}>{safePdfText(r.rewrite.proofLine)}</Text> : null}
+          {r.rewrite.valueProps.length > 0 && (
+            <View style={s.vpRow}>
+              {r.rewrite.valueProps.map((v, i) => (
+                <View key={i} style={s.vp}>
+                  <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 4 }}>{safePdfText(v.title)}</Text>
+                  <Text style={{ color: "#3b4250", fontSize: 9.5 }}>{safePdfText(v.body)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {r.rewrite.closingLine ? <Text style={{ marginTop: 18, fontSize: 13, fontFamily: "Helvetica-Bold" }}>{safePdfText(r.rewrite.closingLine)}</Text> : null}
         </View>
         <View style={{ marginTop: 28, padding: 16, borderRadius: 10, backgroundColor: "#0e1116" }}>
           <Text style={{ color: "#ffffff", fontFamily: "Helvetica-Bold", fontSize: 12 }}>Fixed it? Run a fix check.</Text>

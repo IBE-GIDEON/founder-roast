@@ -1,6 +1,7 @@
 import "server-only";
+import * as cheerio from "cheerio";
 import type { CompetitorRead, MarketGuess } from "./competitors";
-import { CrawlError, safeFetch, type CrawlResult } from "./crawl";
+import { CrawlError, fullStartupText, safeFetch, type CrawlResult } from "./crawl";
 import { aiEnabled, groqJSON, MODELS } from "./groq";
 import type { CompetitorIntel } from "./intel";
 import { collectAllowedPrices, sanitizeUngroundedPrices } from "./priceGuard";
@@ -29,43 +30,150 @@ export interface Strategy {
 type GraveCandidate = FailedStartup & { domain: string };
 
 const SHUTDOWN_RE =
-  /\b(shut(ting)? down|sunset(ting|ted)?|no longer (available|operating|supported)|has been (acquired|discontinued)|we('|’)?re closing|we('|’)?ve closed|ceased operations|discontinued|end of life|farewell|goodbye|thank you for (all|the) )/i;
+  /\b(shut(ting)? down|sunset(ting|ted)?|no longer (available|operating|supported)|has been (acquired|discontinued)|was acquired by|we('|’)?re closing|we('|’)?ve closed|ceased operations|discontinued|end of life|farewell(?!\s+to\b)|(?<!\bsay\s)(?<!\bwave\s)(?<!\bkiss\s)goodbye(?!\s+to\b)|thank you for (all|the) )\b/i;
 
 const PARKED_RE =
   /\b(domain (name )?(is )?(for sale|available|expired|parked)|buy this domain|inquire about this domain|make an offer on this domain|this domain (may be )?(for sale|is parked)|parked (free|by|domain)|sedo(\.com| domain parking)?|afternic|dan\.com|hugedomains|bodis|namecheap parking|coming soon|under construction|site (is )?under (construction|maintenance)|pardon our dust|welcome to nginx|apache2 (ubuntu|debian) default page|index of \/)\b/i;
 
+const PARKED_HOST_RE =
+  /(^|\.)(sedo\.com|sedoparking\.com|afternic\.com|dan\.com|hugedomains\.com|bodis\.com|parkingcrew\.net|sav\.com|godaddy\.com|undeveloped\.com)$/i;
+
 const GODADDY_PARK_RE = /\bgodaddy\b/i;
 const DOMAIN_SALE_CONTEXT_RE = /\b(domain|parked|for sale|broker|expired|buy|registrar|auction|offer)\b/i;
+const ACTIVE_SAAS_RE =
+  /\b(sign ?up|get started|start (for )?free|try (it )?(for )?free|free trial|pricing|plans|log ?in|sign ?in|book a demo|request a demo|create (an? )?(free )?account|download)\b/i;
+const ACQUIRED_RE = /\b(has been acquired|was acquired by|acquired by|is now part of|joined [A-Z][a-z]+|migrating from)\b/i;
+const KEYWORD_STOP = new Set([
+  "with", "that", "this", "from", "your", "their", "about", "into", "over", "under", "more", "most", "very",
+  "startup", "company", "platform", "service", "product", "software", "tool", "tools", "app", "apps", "online",
+  "digital", "modern", "simple", "easy", "fast", "best", "built", "made", "helps", "help", "users", "teams",
+]);
+
+function normSpace(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function looksLikeSameBrandOperating(
+  g: GraveCandidate,
+  oldDomain: string,
+  finalHost: string,
+  titleAndHeadings: string,
+  leadText: string,
+  allVisibleText: string,
+): boolean {
+  const oldRoot = oldDomain.split(".")[0].toLowerCase();
+  const newRoot = finalHost.split(".")[0].toLowerCase();
+
+  // Same brand moving TLD (e.g. notion.so -> notion.com, linear.io -> linear.app).
+  if (oldRoot && oldRoot === newRoot) return true;
+
+  // Must look like a live operating product/site (signup/pricing/login/CTA cues).
+  if (!ACTIVE_SAAS_RE.test(allVisibleText)) return false;
+
+  // Explicitly stating an acquirer absorbed it means the original startup is sunset/merged.
+  if (ACQUIRED_RE.test(`${titleAndHeadings} ${leadText}`)) return false;
+
+  const zone = `${titleAndHeadings} ${leadText}`.toLowerCase();
+
+  // Rebrand domain stem overlap (e.g. convertkit.com -> kit.com, typeform -> form, etc.).
+  const stemOverlap =
+    oldRoot.length >= 4 &&
+    newRoot.length >= 3 &&
+    (oldRoot.includes(newRoot) || newRoot.includes(oldRoot));
+
+  // Startup name explicitly appears in destination title/headings/lead copy.
+  const brandName = g.name.trim();
+  const nameInZone =
+    brandName.length >= 3 && new RegExp(`\\b${escapeRegExp(brandName)}\\b`, "i").test(`${titleAndHeadings} ${leadText}`);
+
+  // Product keywords from `g.what` matching the destination page.
+  const productWords = [
+    ...new Set(
+      (g.what || "")
+        .toLowerCase()
+        .match(/[a-z0-9]{4,}/g)
+        ?.filter((w) => !KEYWORD_STOP.has(w)) || [],
+    ),
+  ];
+  const matchedKeywords = productWords.filter((w) => zone.includes(w)).length;
+
+  if (stemOverlap) return true;
+  if (nameInZone) return true;
+  if (productWords.length >= 2 && matchedKeywords >= 2 && (nameInZone || matchedKeywords / productWords.length >= 0.5)) {
+    // Only treat pure keyword match as same brand if the new domain isn't a totally unrelated huge acquirer
+    // or if destination mentions a rebrand/former name.
+    if (/\b(formerly|rebrand|previously|renamed|now known as)\b/i.test(zone)) return true;
+  }
+  return false;
+}
 
 /**
- * A graveyard entry must be provably dead: its domain is gone (DNS/404/410), redirects to another company,
- * shows a shutdown notice, or resolves to a parked/for-sale/placeholder squatter page.
- * Timeouts or bot-protection blocks (403/429/5xx) are inconclusive, so we never falsely mark a live startup dead.
+ * Pure evaluation of a fetched graveyard candidate response.
+ * Exported for unit testing.
+ */
+export function evaluateDeadPage(
+  g: GraveCandidate,
+  res: { finalUrl: URL; status: number; html: string },
+): boolean {
+  const domain = g.domain.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+  const finalHost = res.finalUrl.hostname.toLowerCase().replace(/^www\./, "");
+
+  // 1. Only 404 / 410 prove an unreachable/dead HTTP response.
+  //    401, 403, 429, 503 (Cloudflare / WAF / rate-limit blocks) and other 4xx/5xx are inconclusive -> live.
+  if (res.status === 404 || res.status === 410) return true;
+  if (finalHost !== domain && !finalHost.endsWith(`.${domain}`) && PARKED_HOST_RE.test(finalHost)) return true;
+  if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503 || res.status >= 400) return false;
+
+  const $ = cheerio.load(res.html || "");
+  const title = normSpace($("title").first().text());
+  $("script, style, noscript, template, svg").remove();
+  const allVisibleText = normSpace(`${title} ${$("body").text()}`).slice(0, 8_000);
+
+  // 2. Domain-for-sale / parked squatter pages are confirmed dead.
+  if (PARKED_RE.test(allVisibleText)) return true;
+  if (GODADDY_PARK_RE.test(allVisibleText) && (allVisibleText.length < 3_000 || DOMAIN_SALE_CONTEXT_RE.test(allVisibleText))) {
+    return true;
+  }
+
+  // 3. Restrict SHUTDOWN_RE strictly to <title>, <h1>, <h2>, or the first 1,500 chars of visible main text.
+  $("nav, footer, header").remove();
+  const h1h2 = $("h1, h2")
+    .map((_, el) => normSpace($(el).text()))
+    .get()
+    .filter(Boolean)
+    .join(" ");
+  const leadText = normSpace($("main").text() || $("body").text()).slice(0, 1_500);
+  const shutdownZone = `${title} ${h1h2} ${leadText}`;
+  if (SHUTDOWN_RE.test(shutdownZone)) return true;
+
+  // 4. Cross-host redirect: only mark dead if destination does NOT look like the same brand still operating.
+  if (finalHost !== domain && !finalHost.endsWith(`.${domain}`)) {
+    return !looksLikeSameBrandOperating(g, domain, finalHost, `${title} ${h1h2}`, leadText, allVisibleText);
+  }
+
+  return false;
+}
+
+/**
+ * A graveyard entry must be provably dead: its domain is gone (DNS/connection refused/404/410),
+ * redirects to a different company/acquirer (not a live rebrand), shows a shutdown notice in its
+ * title/headings/lead copy, or resolves to a parked/for-sale squatter page.
+ * WAF/rate-limit blocks (401/403/429/503) and timeouts are inconclusive, so live startups are never falsely marked dead.
  */
 async function confirmedDead(g: GraveCandidate): Promise<boolean> {
   const domain = g.domain.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return false; // can't check it, so don't claim it
   try {
     const f = await safeFetch(new URL(`https://${domain}`), 7000);
-    const finalHost = f.finalUrl.hostname.replace(/^www\./, "");
-    if (finalHost !== domain && !finalHost.endsWith(`.${domain}`)) return true; // redirects to an acquirer / parking page
-    if (f.status === 404 || f.status === 410) return true;
-    if (f.status >= 400) return false; // 403/429/5xx are often WAF/bot blocks or transient outages, not proof of shutdown
-    const fullText = f.html
-      .replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 8_000);
-    if (PARKED_RE.test(fullText)) return true;
-    if (GODADDY_PARK_RE.test(fullText) && (fullText.length < 3_000 || DOMAIN_SALE_CONTEXT_RE.test(fullText))) return true;
-    const mainHtml = f.html.replace(/<(script|style|noscript|nav|footer|header)\b[\s\S]*?<\/\1>/gi, " ");
-    const text = mainHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 15_000);
-    return SHUTDOWN_RE.test(text);
+    return evaluateDeadPage(g, f);
   } catch (e) {
     // Slow response / timeout isn't proof a company shut down.
     if (e instanceof CrawlError && /took too long/i.test(e.message)) return false;
-    return true; // domain gone (DNS) or unreachable
+    return true; // domain gone (DNS) or connection refused
   }
 }
 
@@ -86,15 +194,17 @@ Produce ${count} things:
 
 1. IDEA ROAST: judge the business, not the web page. Is the problem painful and frequent? Why now? How does it make money and will this customer pay? What stops a competitor copying it (moat)? How will it get its first 1,000 customers (distribution)? Then the single hardest question an investor would ask, and the top 3 risks. Score 0-100: most early ideas land 40-70; 80+ only with clear evidence of a painful problem, a paying customer and an unfair advantage.
 
-2. FEATURE MAP: list the product functions this startup clearly offers (from its own page text only). Then the features competitors clearly offer that this startup does not mention (say which competitors, by name, and why it matters to a buyer). Then anything only this startup offers. Only use features evidenced in the page text you are given. If a feature might exist but isn't mentioned, don't list it as a gap.
+2. FEATURE MAP: list the product functions this startup clearly offers (from its own page text only). Then the features competitors clearly offer that this startup does not mention anywhere in its crawled pages (say which competitors, by name, include a short competitorEvidence quote/heading verbatim from that competitor's crawled text, and why it matters to a buyer). Then anything only this startup offers. Only use features evidenced in the crawled text you are given. If a feature might exist but isn't mentioned, don't list it as a gap.
 
-3. WINNERS: for each competitor given, one sentence on why it is winning its market (positioning, distribution, pricing, brand, ecosystem), grounded in its page or widely known facts.
+3. WINNERS: for each competitor given, one sentence on why it is winning its market (positioning, distribution, pricing, brand, ecosystem), grounded strictly in the crawled <competitor> text provided below.
 
 4. GRAVEYARD: up to 6 well-documented startups in the same OR closely adjacent category that publicly shut down, failed, or were acqui-hired and sunsetted, closest first. Include the domain they used, the years they operated, what they did, the reasons commonly reported for the failure, and the lesson for this founder. Providing up to 6 strong candidates ensures 2-3 solid entries remain after live-domain verification. Only include companies whose shutdown is well documented and that you are confident about. Many companies people assume died are still operating: never list one that is still operating. Every entry is checked against its live website and dropped if the product is still running, so only name real, confirmed shutdowns.
 
 5. CATEGORY TRAPS: 2-3 concrete failure patterns that repeatedly kill startups in THIS specific category (used as a fallback if no named shutdowns pass verification). Be sharp and specific to this market's unit economics, distribution, or buyer behavior — never generic platitudes like "ran out of money" or "bad marketing".${complaintsInstruction}
 
-A feature gap must never overlap with anything in "yours" (e.g. don't list "AI assistant" as a gap if the startup mentions its own AI assistant).
+A feature gap must never overlap with anything in "yours" or anything mentioned anywhere on the startup's crawled pages (e.g. don't list "AI assistant" or "iCloud sync" as a gap if the startup already mentions it).
+
+STRICT GROUNDING: Every claim about a competitor (pricing, features, positioning, target audience, free tier) MUST come ONLY from the crawled <competitor> text provided below. NEVER cite prices, funding, user counts, platforms, or features from memory. If something is not in the crawled text, do not claim it.
 
 Accuracy rules: never invent numbers, customers, funding amounts or quotes. Use the founder's own words where possible. Write plainly, like you'd talk to the founder.
 NEVER quote a price from memory or training data. You may ONLY mention a specific dollar/currency price for the startup or a competitor if that exact number appears inside <pricing_section> or <pricing_page>. If no verified price is provided in the data, write 'pricing not shown on page' or skip mentioning a number.
@@ -115,7 +225,7 @@ Return ONLY JSON:
   },
   "features": {
     "yours": ["4-10 short feature names"],
-    "gaps": [ 2-6 items: { "feature": "short name", "who": ["Competitor names"], "why": "why a buyer cares, max 20 words" } ],
+    "gaps": [ 2-6 items: { "feature": "short name", "who": ["Competitor names"], "competitorEvidence": "short quote or heading from the competitor's crawled text proving they offer this feature, max 15 words", "why": "why a buyer cares, max 20 words" } ],
     "unique": ["0-4 short feature names only this startup mentions"]
   },
   "winners": [ { "domain": "competitor domain exactly as given", "whyWinning": "max 30 words" } ],
@@ -143,20 +253,24 @@ function dataBlock(c: CrawlResult, comps: CompetitorRead[], market: MarketGuess,
     `pricing page prices (published): ${c.extraPages.filter((p) => p.kind === "pricing").flatMap((p) => p.priceMentions).join(", ") || "none read"}`,
     ...(startupPricingSection ? [`<pricing_section>${startupPricingSection}</pricing_section>`] : []),
     `page text: ${(c.renderedText || h.bodyText).slice(0, 2600)}`,
-    ...c.extraPages.map((p) => `<${p.kind}_page>${p.text.slice(0, 900)}</${p.kind}_page>`),
+    ...c.extraPages.map((p) => `<${p.kind}_page>${p.text.slice(0, p.kind === "features" ? 1800 : 1200)}</${p.kind}_page>`),
     `</startup>`,
   ];
   for (const cp of comps) {
     const snippets = intelByDomain.get(cp.domain) ?? [];
+    const compCombinedText = [cp.text, cp.featuresText ? `Features page: ${cp.featuresText}` : ""]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 2000);
     parts.push(
-      `<competitor name="${cp.name}" domain="${cp.domain}">`,
+      `<competitor name="${cp.name}" domain="${cp.domain}" pages_read="${(cp.pagesRead || ["/"]).join(", ")}">`,
       `headline: ${cp.headline}`,
       `description: ${cp.description}`,
-      `section headings:\n${list(cp.h2.slice(0, 6))}`,
-      `sub-headings:\n${list(cp.h3.slice(0, 8))}`,
-      `prices: ${cp.priceMentions.join(", ") || "pricing not shown on page"}`,
-      ...(cp.pricingText ? [`<pricing_section>${cp.pricingText.slice(0, 600)}</pricing_section>`] : []),
-      `page text: ${cp.text.slice(0, 700)}`,
+      `section headings:\n${list(cp.h2.slice(0, 10))}`,
+      `sub-headings:\n${list(cp.h3.slice(0, 12))}`,
+      `prices: ${cp.priceMentions.join(", ") || (cp.pricingUnreadable ? "pricing page not readable" : "pricing not shown on page")}`,
+      ...(cp.pricingText ? [`<pricing_section>${cp.pricingText.slice(0, 800)}</pricing_section>`] : []),
+      `page text: ${compCombinedText}`,
       ...(snippets.length
         ? [
             "<external_user_complaints>",
@@ -178,22 +292,82 @@ const str = (v: unknown, max = 400) => (typeof v === "string" ? v.trim().slice(0
 const strs = (v: unknown, max: number, len = 120) => (Array.isArray(v) ? v.map((x) => str(x, len)).filter(Boolean).slice(0, max) : []);
 const objs = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]).filter((x) => x && typeof x === "object") : []);
 
-const tokens = (s: string) => s.toLowerCase().match(/[a-z0-9]{4,}/g) || [];
+const GAP_STOP = new Set([
+  "with", "that", "this", "from", "your", "their", "into", "over", "under", "more", "most", "feature", "features",
+  "tool", "tools", "support", "supports", "built", "mode", "option", "options", "system", "based", "easy", "fast",
+  "smart", "native", "custom", "auto", "real", "time", "free", "full", "deep", "advanced", "basic", "pro",
+]);
 
-/** True when a "gap" is really something the startup already lists. */
-function overlapsYours(feature: string, yours: string[]) {
-  const t = tokens(feature);
+function stemWord(w: string): string {
+  let s = w.toLowerCase();
+  if (s.length >= 6 && s.endsWith("ies")) return `${s.slice(0, -3)}y`;
+  if (s.length >= 6 && s.endsWith("ing")) return s.slice(0, -3);
+  if (s.length >= 5 && s.endsWith("ed")) return s.slice(0, -2);
+  if (s.length >= 5 && s.endsWith("es")) return s.slice(0, -2);
+  if (s.length >= 4 && s.endsWith("s") && !s.endsWith("ss")) return s.slice(0, -1);
+  return s;
+}
+
+const stemmedTokens = (s: string): string[] => {
+  const raw = s.toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+  return [...new Set(raw.filter((w) => !GAP_STOP.has(w)).map(stemWord))];
+};
+
+const normPhrase = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * True when a proposed feature gap is already listed in `yours` OR already mentioned anywhere
+ * in the startup's full crawled text (homepage + /features + /pricing + /about).
+ */
+export function overlapsYours(feature: string, yours: string[], startupFullText = ""): boolean {
+  const t = stemmedTokens(feature);
   if (!t.length) return false;
-  const mine = new Set(yours.flatMap(tokens));
-  return t.filter((w) => mine.has(w)).length / t.length >= 0.5;
+  const mineFromYours = new Set(yours.flatMap(stemmedTokens));
+  if (t.filter((w) => mineFromYours.has(w)).length / t.length >= 0.5) return true;
+
+  if (startupFullText) {
+    const normFull = ` ${normPhrase(startupFullText)} `;
+    const phrase = normPhrase(feature);
+    if (phrase.length >= 5 && normFull.includes(` ${phrase} `)) return true;
+    const mineFromSite = new Set(stemmedTokens(startupFullText));
+    const hits = t.filter((w) => mineFromSite.has(w)).length;
+    if (t.length === 1 ? hits === 1 : hits / t.length >= 0.6) return true;
+  }
+  return false;
+}
+
+/** True when a competitor's full crawled text actually evidences the proposed feature gap. */
+function competitorSupportsGap(
+  feature: string,
+  evidence: string,
+  compCorpus: string,
+  compStems: Set<string>,
+): boolean {
+  const normCorpus = ` ${normPhrase(compCorpus)} `;
+  const featPhrase = normPhrase(feature);
+  if (featPhrase.length >= 5 && normCorpus.includes(` ${featPhrase} `)) return true;
+
+  const featStems = stemmedTokens(feature);
+  const featHits = featStems.filter((w) => compStems.has(w)).length;
+  const featOk = featStems.length > 0 && (featStems.length === 1 ? featHits === 1 : featHits / featStems.length >= 0.5);
+  if (featOk) return true;
+
+  if (evidence) {
+    const evPhrase = normPhrase(evidence);
+    if (evPhrase.length >= 8 && normCorpus.includes(evPhrase)) return true;
+    const evStems = stemmedTokens(evidence);
+    if (evStems.length >= 2 && evStems.filter((w) => compStems.has(w)).length / evStems.length >= 0.6) return true;
+  }
+  return false;
 }
 
 function normUrlKey(u: string): string {
   return u.trim().replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
 }
 
-function sanitize(
+export function sanitizeStrategy(
   raw: Record<string, unknown>,
+  c: CrawlResult,
   comps: CompetitorRead[],
   intel: CompetitorIntel[],
 ): Omit<Strategy, "graveyard" | "graveyardDropped"> & { candidates: GraveCandidate[] } {
@@ -216,16 +390,54 @@ function sanitize(
       : null;
 
   const f = (raw.features || {}) as Record<string, unknown>;
-  const names = new Set(comps.map((c) => c.name.toLowerCase()));
+  const startupCorpus = fullStartupText(c);
+  const compByName = new Map<string, { name: string; corpus: string; stems: Set<string> }>();
+  for (const cp of comps) {
+    const corpus = [cp.headline, cp.description, ...cp.h2, ...cp.h3, cp.pricingText, cp.featuresText, cp.fullText || cp.text]
+      .filter(Boolean)
+      .join(" ");
+    compByName.set(cp.name.toLowerCase(), { name: cp.name, corpus, stems: new Set(stemmedTokens(corpus)) });
+  }
+
   const yours = strs(f.yours, 10, 80);
+  const droppedFalseGaps: string[] = [];
   const gaps = objs(f.gaps)
-    .map((g) => ({
-      feature: str(g.feature, 80),
-      who: strs(g.who, 4, 40).filter((w) => names.has(w.toLowerCase())),
-      why: str(g.why, 200),
-    }))
-    .filter((g) => g.feature && g.who.length && !overlapsYours(g.feature, yours))
+    .map((g) => {
+      const feature = str(g.feature, 80);
+      const competitorEvidence = str(g.competitorEvidence, 160);
+      const why = str(g.why, 200);
+      const rawWho = strs(g.who, 4, 40).filter((w) => compByName.has(w.toLowerCase()));
+      if (!feature || !rawWho.length) return null;
+
+      // Drop if startup ALREADY mentions this feature anywhere in its full crawled site.
+      if (overlapsYours(feature, yours, startupCorpus)) {
+        droppedFalseGaps.push(`${feature} (already on startup site)`);
+        return null;
+      }
+
+      // Drop if none of the named competitors' crawled pages actually evidence this feature.
+      const verifiedWho = rawWho.filter((w) => {
+        const entry = compByName.get(w.toLowerCase());
+        return entry ? competitorSupportsGap(feature, competitorEvidence, entry.corpus, entry.stems) : false;
+      });
+      if (!verifiedWho.length) {
+        droppedFalseGaps.push(`${feature} (not found in ${rawWho.join("/")} crawled text)`);
+        return null;
+      }
+
+      return {
+        feature,
+        who: verifiedWho,
+        why,
+        ...(competitorEvidence ? { competitorEvidence } : {}),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x)
     .slice(0, 6);
+
+  if (droppedFalseGaps.length) {
+    console.warn(`[strategy] dropped ${droppedFalseGaps.length} ungrounded/false feature gap(s): ${droppedFalseGaps.join("; ")}`);
+  }
   const features: FeatureMap | null = yours.length ? { yours, gaps, unique: strs(f.unique, 4, 80) } : null;
 
   const known = new Set(comps.map((c) => c.domain));
@@ -364,12 +576,16 @@ export function groundStrategyPrices(s: Strategy, c: CrawlResult, comps: Competi
     whyItKills: clean(t.whyItKills),
     howToAvoid: clean(t.howToAvoid),
   }));
+  const complaints: Record<string, UserComplaint[]> = {};
+  for (const [dom, list] of Object.entries(s.complaints)) {
+    complaints[dom] = list.map((item) => ({ ...item, complaint: clean(item.complaint) }));
+  }
 
   if (caught.length) {
     console.warn(`[strategy] stripped ${caught.length} ungrounded price hallucination(s): ${[...new Set(caught)].join(", ")}`);
   }
 
-  return { ...s, idea, winners, features, categoryTraps };
+  return { ...s, idea, winners, features, categoryTraps, complaints };
 }
 
 export async function strategize(
@@ -392,7 +608,7 @@ export async function strategize(
       // Share the load: the business roast goes to the second engine (Gemini) first when it's configured.
       preferSecond: true,
     });
-    const { candidates, ...rest } = sanitize(raw, comps, intel);
+    const { candidates, ...rest } = sanitizeStrategy(raw, c, comps, intel);
     const checks = await Promise.all(candidates.map(confirmedDead));
     const rawFeatures = (raw.features || {}) as { gaps?: unknown[] };
     console.info("[strategy]", {

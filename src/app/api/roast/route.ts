@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AnalyzeError } from "@/lib/analyze";
+import { parseUserCompetitors } from "@/lib/competitors";
 import { cacheKeyFor, CrawlError, normalizeUrl } from "@/lib/crawl";
 import { isAdminRequest, rateLimit } from "@/lib/rate-limit";
 import { upToDate } from "@/lib/recheck";
@@ -30,7 +31,7 @@ function errorMessage(e: unknown): { error: string; status: number } {
  * POST { url } → NDJSON stream of live checks (default), or a single JSON summary with ?format=json (used by the batch script).
  */
 export async function POST(req: Request) {
-  let body: { url?: string; fresh?: boolean };
+  let body: { url?: string; fresh?: boolean; competitors?: string | string[] };
   try {
     body = await req.json();
   } catch {
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error }, { status });
   }
 
+  const userCompetitors = parseUserCompetitors(body.competitors, url.hostname);
   let cached = fresh ? null : await findCachedReport(url).catch(() => null);
   let matchedRoot = false;
   let subpathNotice: string | undefined;
@@ -57,6 +59,14 @@ export async function POST(req: Request) {
 
   if (cached) {
     passed = await upToDate(cached.id).catch(() => null);
+    // If the founder explicitly named custom competitors not yet in an unpaid, non-passed cached report,
+    // run a fresh comparison with their specified rivals.
+    if (userCompetitors.length && !passed) {
+      const paid = await isReportPaid(cached.id).catch(() => false);
+      const cachedDomains = new Set((cached.competitors || []).map((c) => c.domain.toLowerCase()));
+      const hasNewRival = userCompetitors.some((d) => !cachedDomains.has(d));
+      if (!paid && hasNewRival) cached = null;
+    }
   } else if (!fresh) {
     // Subpath miss (e.g. site.com/something): check if the root domain already has a paid or up-to-date report.
     const rootUrl = new URL(`${url.protocol}//${url.hostname}/`);
@@ -104,7 +114,7 @@ export async function POST(req: Request) {
 
   if (wantsJson) {
     try {
-      const report = cached ?? (await runOrJoinReport(url, undefined, fresh)).report;
+      const report = cached ?? (await runOrJoinReport(url, undefined, fresh, userCompetitors)).report;
       return NextResponse.json({
         ...summary(report, !!cached),
         ...(matchedRoot ? { matchedRoot: true, notice: subpathNotice } : {}),
@@ -118,6 +128,7 @@ export async function POST(req: Request) {
   const passedOn = passed ? new Date(passed.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : undefined;
 
   const encoder = new TextEncoder();
+  let keepalive: ReturnType<typeof setInterval> | null = null;
   const stream = new ReadableStream({
     async start(controller) {
       const emit = (e: RoastEvent) => {
@@ -125,13 +136,27 @@ export async function POST(req: Request) {
           controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
         } catch {}
       };
+      // Periodic keepalive prevents mobile browsers / CDNs from dropping idle streams during LLM retries.
+      if (!cached) keepalive = setInterval(() => emit({ t: "ping" }), 10_000);
       try {
         if (cached) replay(cached, emit, passedOn, subpathNotice);
-        else await runOrJoinReport(url, emit, fresh);
+        else await runOrJoinReport(url, emit, fresh, userCompetitors);
       } catch (e) {
         emit({ t: "error", error: errorMessage(e).error });
       } finally {
-        controller.close();
+        if (keepalive) {
+          clearInterval(keepalive);
+          keepalive = null;
+        }
+        try {
+          controller.close();
+        } catch {}
+      }
+    },
+    cancel() {
+      if (keepalive) {
+        clearInterval(keepalive);
+        keepalive = null;
       }
     },
   });

@@ -6,9 +6,26 @@ import { useRef, useState } from "react";
 export function RoastForm({ size = "lg" }: { size?: "lg" | "md" }) {
   const router = useRouter();
   const [url, setUrl] = useState("");
+  const [showRivals, setShowRivals] = useState(false);
+  const [rivals, setRivals] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  function parseRivals(raw: string): string[] {
+    return raw
+      .split(/[,\n]+/)
+      .map((s) =>
+        s
+          .trim()
+          .toLowerCase()
+          .replace(/^https?:\/\//, "")
+          .replace(/^www\./, "")
+          .split(/[/?#]/)[0],
+      )
+      .filter((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d))
+      .slice(0, 3);
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -22,9 +39,12 @@ export function RoastForm({ size = "lg" }: { size?: "lg" | "md" }) {
       setError("That doesn't look like a website address.");
       return;
     }
+    const cleanRivals = parseRivals(rivals);
     setError(null);
     setBusy(true);
-    router.push(`/roast?url=${encodeURIComponent(value)}`);
+    const params = new URLSearchParams({ url: value });
+    if (cleanRivals.length) params.set("competitors", cleanRivals.join(","));
+    router.push(`/roast?${params.toString()}`);
   }
 
   const big = size === "lg";
@@ -51,8 +71,35 @@ export function RoastForm({ size = "lg" }: { size?: "lg" | "md" }) {
             className={`w-full bg-transparent pt-[2px] text-ink outline-none placeholder:text-faint/80 ${big ? "text-[17px]" : "text-[15px]"}`}
           />
         </div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[12.5px] text-muted">Free score · No signup</span>
+        {showRivals && (
+          <div className="mb-3 border-t border-line/80 pt-3">
+            <label htmlFor={`rivals-${size}`} className="block text-[11.5px] font-medium text-muted">
+              Your top 1–3 competitors (comma-separated domains)
+            </label>
+            <input
+              id={`rivals-${size}`}
+              type="text"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={rivals}
+              onChange={(e) => setRivals(e.target.value)}
+              placeholder="e.g. linear.app, asana.com, height.app"
+              className="mt-1.5 h-9 w-full rounded-lg border border-line bg-[#fafbfc] px-3 text-[13.5px] text-ink outline-none placeholder:text-faint focus:border-[#8dbaf0] focus:bg-white"
+            />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-[12.5px] text-muted">Free score · No signup</span>
+            <button
+              type="button"
+              onClick={() => setShowRivals((v) => !v)}
+              aria-expanded={showRivals}
+              className="text-[12px] font-medium text-[#2c5fa8] transition-colors hover:text-ink"
+            >
+              {showRivals ? "− Hide competitors" : "+ Know your top competitors? (optional)"}
+            </button>
+          </div>
           <button
             type="submit"
             disabled={busy}

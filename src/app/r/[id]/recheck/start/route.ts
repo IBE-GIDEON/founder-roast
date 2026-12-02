@@ -6,7 +6,7 @@ import { paystackEnabled, verifyTransaction } from "@/lib/paystack";
 import { createRecheckPayment } from "@/lib/recheck";
 import { getReport } from "@/lib/reports";
 import { chargeCents } from "@/lib/pricing";
-import { baseUrl, IS_PROD } from "@/lib/site";
+import { baseUrl, IS_PROD, RECHECK_USD_CENTS } from "@/lib/site";
 
 export const runtime = "nodejs";
 
@@ -35,7 +35,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (IS_PROD || paystackEnabled()) return fail();
     const key = url.searchParams.get("k") || (await cookies()).get(accessCookieName(id))?.value;
     if (!isValidKey(id, key)) return fail();
-    const pay = await createRecheckPayment({ reportId: id, reference: null, amount: await chargeCents("recheck"), dev: true });
+    const pay = await createRecheckPayment({
+      reportId: id,
+      reference: null,
+      amount: await chargeCents("recheck"),
+      usdCents: RECHECK_USD_CENTS,
+      dev: true,
+    });
     return redirectWithAccess(id, `${base}/roast?check=${pay.token}`);
   }
 

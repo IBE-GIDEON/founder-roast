@@ -136,3 +136,28 @@ export function sendLeadRoastEmail(input: {
 
   return sendRaw(to, `${domain} scored ${overall}/100 — your Founder Roast summary`, html);
 }
+
+/** Alerts the founder/ops inbox whenever an automatic Paystack 50% Fix Check refund fails. */
+export function sendAdminRefundAlert(
+  reportDomain: string,
+  reference: string,
+  amountLabel: string,
+  reason: string,
+): Promise<boolean> {
+  const html = `
+  <div style="font-family:Inter,Arial,sans-serif;max-width:540px;margin:0 auto;padding:28px 24px;color:#0e1116">
+    <p style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#b42318;margin:0 0 8px">Action required · Manual refund</p>
+    <h1 style="font-size:20px;line-height:1.3;margin:0 0 12px">Automatic 50% Fix Check refund failed for ${escHtml(reportDomain)}</h1>
+    <p style="font-size:14px;line-height:1.6;color:#3b4250;margin:0 0 16px">
+      This buyer cleared all findings on their Fix Check, but Paystack rejected the automatic half refund. Please process it manually in the Paystack dashboard.
+    </p>
+    <table style="width:100%;border-collapse:collapse;font-size:13.5px;border:1px solid #e6e9ef">
+      <tr><td style="padding:8px 12px;border-bottom:1px solid #e6e9ef;color:#5b6474;width:130px">Site</td><td style="padding:8px 12px;border-bottom:1px solid #e6e9ef;font-weight:600">${escHtml(reportDomain)}</td></tr>
+      <tr><td style="padding:8px 12px;border-bottom:1px solid #e6e9ef;color:#5b6474">Reference</td><td style="padding:8px 12px;border-bottom:1px solid #e6e9ef;font-family:monospace">${escHtml(reference)}</td></tr>
+      <tr><td style="padding:8px 12px;border-bottom:1px solid #e6e9ef;color:#5b6474">Refund owed</td><td style="padding:8px 12px;border-bottom:1px solid #e6e9ef;font-weight:600">${escHtml(amountLabel)}</td></tr>
+      <tr><td style="padding:8px 12px;color:#5b6474">Failure reason</td><td style="padding:8px 12px;color:#b42318">${escHtml(reason)}</td></tr>
+    </table>
+    <p style="font-size:12px;color:#6b7280;margin:16px 0 0">Stored in KV under <code>refund:manual:${escHtml(reference)}</code>.</p>
+  </div>`;
+  return sendRaw(CONTACT_EMAIL, `[${SITE_NAME}] Manual refund needed: ${reportDomain} (${amountLabel})`, html);
+}

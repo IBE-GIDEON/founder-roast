@@ -6,15 +6,19 @@ import { RoastLive } from "@/components/RoastLive";
 
 export const metadata: Metadata = { title: "Roasting…", robots: { index: false } };
 
-export default async function RoastPage({ searchParams }: { searchParams: Promise<{ url?: string; check?: string }> }) {
-  const { url, check } = await searchParams;
+export default async function RoastPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ url?: string; check?: string; competitors?: string }>;
+}) {
+  const { url, check, competitors } = await searchParams;
   if (!url?.trim() && !check) redirect("/#roast");
 
   return (
     <main className="sky-hero relative min-h-screen overflow-hidden">
       <Nav />
       <div className="relative z-10 px-4 pb-40 pt-8 sm:px-6 sm:pt-12">
-        {check ? <RoastLive check={check} /> : <RoastLive url={url!.trim()} />}
+        {check ? <RoastLive check={check} /> : <RoastLive url={url!.trim()} competitors={competitors?.trim()} />}
         <p className="mx-auto mt-5 max-w-[520px] text-center text-[13px] text-ink/55">
           {check
             ? "We re-read your site and verify each finding from your original roast. Nothing new is added."

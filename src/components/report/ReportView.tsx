@@ -154,6 +154,11 @@ function Locked({
 export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl, pdfUrl, privateUrl, notice, fixCheck, upToDateSince, latestScore }: Props) {
   const unlocked = !!full;
   const date = new Date(free.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const shortDate = new Date(free.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const formatPagesRead = (pages?: string[]) => {
+    const list = (pages && pages.length ? pages : ["/"]).map((p) => (p === "/" ? "homepage" : p));
+    return `Checked ${list.join(" + ")} · ${shortDate}`;
+  };
   const compNames = free.competitors.map((c) => c.name);
   const overallImproved = !!latestScore && latestScore.overall > free.overall;
   const displayedOverall = overallImproved ? latestScore!.overall : free.overall;
@@ -684,7 +689,17 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 text-[13.5px] text-muted">Their headline: “{c.headline}”</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded bg-[#f7f8fa] px-1.5 py-0.5 font-mono text-[10.5px] text-faint ring-1 ring-inset ring-line">
+                              {formatPagesRead(c.pagesRead)}
+                            </span>
+                            {c.pricingUnreadable && (
+                              <span className="inline-flex items-center rounded bg-[#fffaeb] px-1.5 py-0.5 text-[10.5px] font-medium text-[#b54708] ring-1 ring-inset ring-[#fedf89]">
+                                Pricing page not readable
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-[13.5px] text-muted">Their headline: “{c.headline}”</p>
                         </div>
                       </div>
                       {insight ? (
@@ -781,8 +796,10 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   </thead>
                   <tbody className="divide-y divide-line">
                     {[
-                      { name: "You", domain: free.domain, s: free.selfSignals, you: true },
-                      ...free.competitors.filter((c) => c.signals).map((c) => ({ name: c.name, domain: c.domain, s: c.signals!, you: false })),
+                      { name: "You", domain: free.domain, s: free.selfSignals, you: true, pricingUnreadable: false },
+                      ...free.competitors
+                        .filter((c) => c.signals)
+                        .map((c) => ({ name: c.name, domain: c.domain, s: c.signals!, you: false, pricingUnreadable: !!c.pricingUnreadable })),
                     ].map((row) => (
                       <tr key={`${row.you ? "you" : "comp"}-${row.domain}`} className={row.you ? "bg-[#f7f9fc]" : ""}>
                         <td className="px-5 py-3">
@@ -794,8 +811,12 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                           </div>
                         </td>
                         <td className="px-4 py-3 text-ink-2">
-                          {formatPriceRange(row.s.pricing, row.s.freeOffer, row.s.hasPricingPage) ?? (
-                            <Minus size={14} className="text-faint" aria-label="No" />
+                          {row.pricingUnreadable ? (
+                            <span className="text-[12px] text-[#b54708]">Pricing page not readable</span>
+                          ) : (
+                            formatPriceRange(row.s.pricing, row.s.freeOffer, row.s.hasPricingPage) ?? (
+                              <Minus size={14} className="text-faint" aria-label="No" />
+                            )
                           )}
                         </td>
                         <td className="px-4 py-3">{row.s.freeOffer ? <Check size={15} strokeWidth={2.5} className="text-[#12b76a]" aria-label="Yes" /> : <Minus size={14} className="text-faint" aria-label="No" />}</td>
@@ -806,6 +827,9 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   </tbody>
                 </table>
               </div>
+              <p className="mt-2 text-[12px] text-faint">
+                {`Read live · ${shortDate} across ${free.domain} and ${free.competitors.filter((c) => c.signals).length} verified competitor${free.competitors.filter((c) => c.signals).length === 1 ? "" : "s"} (homepage + /pricing where readable).`}
+              </p>
             </section>
           )}
 
@@ -1027,20 +1051,22 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                           <div className="h-full" style={{ width: `${s.score}%`, background: scoreColor(s.score) }} />
                         </div>
                         <p className="mt-3 text-[13.5px] leading-relaxed text-ink-2">{s.summary}</p>
-                        <ul className="mt-4 space-y-2 border-t border-line pt-4">
-                          {s.issues.map((t, i) => (
-                            <li key={`i-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
-                              <XCircle size={14} className="mt-[3px] shrink-0 text-[#f04438]" aria-hidden="true" />
-                              {t}
-                            </li>
-                          ))}
-                          {s.fixes.map((t, i) => (
-                            <li key={`f-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
-                              <CheckCircle2 size={14} className="mt-[3px] shrink-0 text-[#12b76a]" aria-hidden="true" />
-                              {t}
-                            </li>
-                          ))}
-                        </ul>
+                        {(s.issues.length > 0 || s.fixes.length > 0) && (
+                          <ul className="mt-4 space-y-2 border-t border-line pt-4">
+                            {s.issues.map((t, i) => (
+                              <li key={`i-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
+                                <XCircle size={14} className="mt-[3px] shrink-0 text-[#f04438]" aria-hidden="true" />
+                                {t}
+                              </li>
+                            ))}
+                            {s.fixes.map((t, i) => (
+                              <li key={`f-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
+                                <CheckCircle2 size={14} className="mt-[3px] shrink-0 text-[#12b76a]" aria-hidden="true" />
+                                {t}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </article>
                     );
                   })}

@@ -155,10 +155,10 @@ export function RewriteCard({ domain, company, category, original, rewrite, blin
             </div>
             <div className="mt-6">
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-md bg-ink px-4 py-2 text-[13px] font-medium text-white">{rewrite.primaryCta}</span>
-                <span className="rounded-md border border-line px-4 py-2 text-[13px] font-medium text-ink">{rewrite.secondaryCta}</span>
+                {rewrite.primaryCta && <span className="rounded-md bg-ink px-4 py-2 text-[13px] font-medium text-white">{rewrite.primaryCta}</span>}
+                {rewrite.secondaryCta && <span className="rounded-md border border-line px-4 py-2 text-[13px] font-medium text-ink">{rewrite.secondaryCta}</span>}
               </div>
-              <p className="mt-3 text-[12px] text-faint">{rewrite.proofLine}</p>
+              {rewrite.proofLine && <p className="mt-3 text-[12px] text-faint">{rewrite.proofLine}</p>}
             </div>
           </div>
         </div>
@@ -193,23 +193,31 @@ export function RewriteCard({ domain, company, category, original, rewrite, blin
           </p>
           <p className="mx-auto mt-4 max-w-[540px] text-[15px] leading-relaxed text-muted">{rewrite.subheadline}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <span className="rounded-md bg-ink px-4 py-2 text-[13.5px] font-medium text-white">{rewrite.primaryCta}</span>
-            <span className="rounded-md border border-line px-4 py-2 text-[13.5px] font-medium text-ink">{rewrite.secondaryCta}</span>
+            {rewrite.primaryCta && <span className="rounded-md bg-ink px-4 py-2 text-[13.5px] font-medium text-white">{rewrite.primaryCta}</span>}
+            {rewrite.secondaryCta && <span className="rounded-md border border-line px-4 py-2 text-[13.5px] font-medium text-ink">{rewrite.secondaryCta}</span>}
           </div>
-          <p className="mt-4 text-[12.5px] text-faint">{rewrite.proofLine}</p>
+          {rewrite.proofLine && <p className="mt-4 text-[12.5px] text-faint">{rewrite.proofLine}</p>}
         </div>
       )}
 
       {/* Rewritten value props + closing CTA */}
-      <div className="grid border-t border-line sm:grid-cols-3">
-        {rewrite.valueProps.map((v, i) => (
-          <div key={`${i}-${v.title}`} className={`p-5 ${i ? "border-t border-line sm:border-l sm:border-t-0" : ""}`}>
-            <p className="text-[14px] font-semibold text-ink">{v.title}</p>
-            <p className="mt-1 text-[13px] leading-relaxed text-muted">{v.body}</p>
-          </div>
-        ))}
-      </div>
-      <p className="border-t border-line bg-[#fafbfc] px-6 py-4 text-center text-[14px] font-medium text-ink">{rewrite.closingLine}</p>
+      {rewrite.valueProps.length > 0 && (
+        <div
+          className={`grid border-t border-line ${
+            rewrite.valueProps.length === 1 ? "grid-cols-1" : rewrite.valueProps.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+          }`}
+        >
+          {rewrite.valueProps.map((v, i) => (
+            <div key={`${i}-${v.title}`} className={`p-5 ${i ? "border-t border-line sm:border-l sm:border-t-0" : ""}`}>
+              <p className="text-[14px] font-semibold text-ink">{v.title}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-muted">{v.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {rewrite.closingLine && (
+        <p className="border-t border-line bg-[#fafbfc] px-6 py-4 text-center text-[14px] font-medium text-ink">{rewrite.closingLine}</p>
+      )}
     </div>
   );
 }

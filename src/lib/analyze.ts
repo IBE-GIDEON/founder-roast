@@ -92,6 +92,19 @@ function pricesPublished(c: CrawlResult): boolean {
 const HIDDEN_PRICE_RE = /(hid(e|es|den|ing)|buri(ed|es)|secret|gated|conceal|tucked away|behind (a |the )?(sign|wall|demo|call|form|trial|click)|no (visible )?price|without (a |any )?price)/i;
 const claimsHiddenPricing = (s: string) => /pric|cost|\$/i.test(s) && HIDDEN_PRICE_RE.test(s);
 
+const FREE_OFFER_RE =
+  /\b(free (plan|tier|trial|forever|to start)|start (for )?free|try (it )?(for )?free|no credit card|\$0\b|money[- ]back|cancel anytime)\b/i;
+const CLAIMS_NO_FREE_RE = /\b(no (free )?(trial|plan|tier|risk[- ]reversal)|without a (free )?(trial|plan))\b/i;
+
+function hasFreeOffer(c: CrawlResult): boolean {
+  return (
+    FREE_OFFER_RE.test(c.home.bodyText) ||
+    FREE_OFFER_RE.test(c.home.pricingText) ||
+    c.home.ctas.some((cta) => FREE_OFFER_RE.test(cta)) ||
+    c.extraPages.some((p) => FREE_OFFER_RE.test(p.text) || FREE_OFFER_RE.test(p.pricingText || ""))
+  );
+}
+
 export function signalLines(c: CrawlResult): string {
   const h = c.home;
   const yes = (b: boolean) => (b ? "yes" : "no");
@@ -126,7 +139,9 @@ export function pageDump(c: CrawlResult): string {
     ...(pricingSection ? [`<pricing_section>${pricingSection}</pricing_section>`] : []),
   ];
   for (const p of c.extraPages) {
-    parts.push(`<${p.kind}_page url="${p.url}">H1: ${p.h1.join(" | ")}\nPrices: ${p.priceMentions.join(", ")}\n${p.text.slice(0, 1100)}</${p.kind}_page>`);
+    parts.push(
+      `<${p.kind}_page url="${p.url}">H1: ${p.h1.join(" | ")}\nPrices: ${p.priceMentions.join(", ")}\n${p.text.slice(0, p.kind === "features" ? 1600 : 1200)}</${p.kind}_page>`,
+    );
   }
   return parts.join("\n");
 }
@@ -136,19 +151,22 @@ function competitorDump(comps: CompetitorRead[], market: MarketGuess): string {
   return [
     `<market category="${market.category}" audience="${market.audience}" />`,
     "<competitors>",
-    ...comps.map((c) =>
-      [
-        `<competitor name="${c.name}" domain="${c.domain}">`,
+    ...comps.map((c) => {
+      const combinedText = [c.text, c.featuresText ? `Features page: ${c.featuresText}` : ""].filter(Boolean).join("\n").slice(0, 2000);
+      return [
+        `<competitor name="${c.name}" domain="${c.domain}" pages_read="${(c.pagesRead || ["/"]).join(", ")}">`,
         `headline: ${c.headline}`,
-        `description: ${c.description.slice(0, 180)}`,
-        `section headings: ${c.h2.slice(0, 5).map((t) => `"${t}"`).join(", ")}`,
-        `ctas: ${c.ctas.slice(0, 3).map((t) => `"${t}"`).join(", ")}`,
-        `prices: ${c.priceMentions.join(", ") || "pricing not shown on page"}`,
-        ...(c.pricingText ? [`<pricing_section>${c.pricingText.slice(0, 600)}</pricing_section>`] : []),
+        `description: ${c.description.slice(0, 220)}`,
+        `section headings: ${c.h2.slice(0, 8).map((t) => `"${t}"`).join(", ")}`,
+        ...(c.h3.length ? [`feature sub-headings: ${c.h3.slice(0, 10).map((t) => `"${t}"`).join(", ")}`] : []),
+        `ctas: ${c.ctas.slice(0, 4).map((t) => `"${t}"`).join(", ")}`,
+        `prices: ${c.priceMentions.join(", ") || (c.pricingUnreadable ? "pricing page not readable" : "pricing not shown on page")}`,
+        ...(c.pricingText ? [`<pricing_section>${c.pricingText.slice(0, 800)}</pricing_section>`] : []),
+        `page text: ${combinedText}`,
         `trust: ${c.trustPhrases.join(", ") || "none detected"}`,
         `</competitor>`,
-      ].join("\n"),
-    ),
+      ].join("\n");
+    }),
     "</competitors>",
   ].join("\n");
 }
@@ -262,7 +280,7 @@ const strArr = (v: unknown, min: number, max: number, fallback: string[]) => {
 const oneOf = <T extends string>(v: unknown, opts: readonly T[], d: T): T => (opts.includes(v as T) ? (v as T) : d);
 const objs = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]).filter((x) => x && typeof x === "object") : []);
 
-function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: CompetitorRead[]): Analysis {
+export function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: CompetitorRead[]): Analysis {
   const scoresIn = (raw.scores || {}) as Record<string, Record<string, unknown>>;
   const scores = {} as Record<ScoreKey, SubScore>;
   for (const k of SCORE_KEYS) {
@@ -272,8 +290,10 @@ function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: Compe
       score: Number.isFinite(n) ? clamp(n, 1, 99) : fallback.scores[k].score,
       hook: str(s.hook, 70, fallback.scores[k].hook || ""),
       summary: str(s.summary, 400, fallback.scores[k].summary),
-      issues: strArr(s.issues, 2, 6, fallback.scores[k].issues),
-      fixes: strArr(s.fixes, 2, 6, fallback.scores[k].fixes),
+      // Keep as few as 1 real AI issue/fix (strong pages may legitimately have 1 issue).
+      // Never inject generic demo issues/fixes into a paid AI report.
+      issues: strArr(s.issues, 1, 6, []),
+      fixes: strArr(s.fixes, 1, 6, []),
     };
   }
 
@@ -316,14 +336,16 @@ function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: Compe
     .map((v) => ({ title: str(v.title, 80), body: str(v.body, 240) }))
     .filter((v) => v.title && v.body)
     .slice(0, 3);
+  // Never fall back to demo template placeholder instructions ("Describe the first win...",
+  // "Name the workflow you replace...", "[specific outcome]") in an AI report.
   const rewrite: Rewrite = {
-    headline: str(rw.headline, 140, fallback.rewrite.headline),
-    subheadline: str(rw.subheadline, 300, fallback.rewrite.subheadline),
-    primaryCta: str(rw.primaryCta, 40, fallback.rewrite.primaryCta),
-    secondaryCta: str(rw.secondaryCta, 40, fallback.rewrite.secondaryCta),
-    valueProps: valueProps.length === 3 ? valueProps : fallback.rewrite.valueProps,
-    proofLine: str(rw.proofLine, 200, fallback.rewrite.proofLine),
-    closingLine: str(rw.closingLine, 140, fallback.rewrite.closingLine),
+    headline: str(rw.headline, 140),
+    subheadline: str(rw.subheadline, 300),
+    primaryCta: str(rw.primaryCta, 40),
+    secondaryCta: str(rw.secondaryCta, 40),
+    valueProps,
+    proofLine: str(rw.proofLine, 200),
+    closingLine: str(rw.closingLine, 140),
   };
 
   return {
@@ -334,11 +356,53 @@ function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: Compe
     roast: str(raw.roast, 280, fallback.roast),
     scores,
     overall: overallFrom(scores),
-    growth: growth.length >= 3 ? growth : fallback.growth,
+    growth,
     rewrite,
-    blindSpots: blindSpots.length ? blindSpots : fallback.blindSpots,
-    comparison: comparison.length ? comparison : fallback.comparison,
-    objections: objections.length >= 2 ? objections : fallback.objections,
+    blindSpots,
+    comparison,
+    objections,
+  };
+}
+
+function missingAiFields(a: Analysis): string[] {
+  const missing: string[] = [];
+  if (!a.rewrite.headline) missing.push("rewrite.headline");
+  if (!a.rewrite.subheadline) missing.push("rewrite.subheadline");
+  if (a.rewrite.valueProps.length === 0) missing.push("rewrite.valueProps");
+  if (a.blindSpots.length === 0) missing.push("blindSpots");
+  if (a.growth.length === 0) missing.push("growth");
+  for (const k of SCORE_KEYS) {
+    if (a.scores[k].issues.length === 0) missing.push(`scores.${k}.issues`);
+    if (a.scores[k].fixes.length === 0) missing.push(`scores.${k}.fixes`);
+  }
+  return missing;
+}
+
+function mergeAnalysis(primary: Analysis, retry: Analysis): Analysis {
+  const scores = { ...primary.scores };
+  for (const k of SCORE_KEYS) {
+    scores[k] = {
+      ...primary.scores[k],
+      issues: primary.scores[k].issues.length ? primary.scores[k].issues : retry.scores[k].issues,
+      fixes: primary.scores[k].fixes.length ? primary.scores[k].fixes : retry.scores[k].fixes,
+    };
+  }
+  return {
+    ...primary,
+    scores,
+    blindSpots: primary.blindSpots.length ? primary.blindSpots : retry.blindSpots,
+    growth: primary.growth.length ? primary.growth : retry.growth,
+    objections: primary.objections?.length ? primary.objections : retry.objections,
+    comparison: primary.comparison.length ? primary.comparison : retry.comparison,
+    rewrite: {
+      headline: primary.rewrite.headline || retry.rewrite.headline,
+      subheadline: primary.rewrite.subheadline || retry.rewrite.subheadline,
+      primaryCta: primary.rewrite.primaryCta || retry.rewrite.primaryCta,
+      secondaryCta: primary.rewrite.secondaryCta || retry.rewrite.secondaryCta,
+      valueProps: primary.rewrite.valueProps.length ? primary.rewrite.valueProps : retry.rewrite.valueProps,
+      proofLine: primary.rewrite.proofLine || retry.rewrite.proofLine,
+      closingLine: primary.rewrite.closingLine || retry.rewrite.closingLine,
+    },
   };
 }
 
@@ -397,7 +461,7 @@ export function demoAnalysis(c: CrawlResult, comps: CompetitorRead[] = [], visua
     revenue: [
       h.ctas.length ? `CTAs are generic ("${h.ctas[0]}") and say nothing about what happens next` : "No clear call to action above the fold",
       h.priceMentions.length || c.extraPages.some((p) => p.kind === "pricing") ? "Pricing exists but the value of each tier is unclear" : "No pricing anywhere, so visitors assume it's expensive",
-      "No risk-reversal: no trial, guarantee or 'cancel anytime'",
+      ...(hasFreeOffer(c) ? [] : ["No risk-reversal: no trial, guarantee or 'cancel anytime'"]),
     ],
   };
   const fixes: Record<ScoreKey, string[]> = {
@@ -523,7 +587,9 @@ export function demoAnalysis(c: CrawlResult, comps: CompetitorRead[] = [], visua
       {
         objection: pricingKnown ? "What happens if my team tries it and doesn't stick with it?" : "Is this secretly expensive or locked behind a sales call?",
         whyTheyThinkIt: pricingKnown
-          ? "No trial, guarantee, or cancellation policy appears near the primary CTA."
+          ? hasFreeOffer(c)
+            ? "Cancellation, export, or switching terms aren't spelled out next to the primary CTA."
+            : "No trial, guarantee, or cancellation policy appears near the primary CTA."
           : "No starting price or plan summary appears on the homepage, so budget-conscious buyers bounce.",
         suggestedCopy: pricingKnown
           ? "Start free for [14 days] with no credit card required — cancel or export all your data in one click anytime."
@@ -569,8 +635,34 @@ export async function analyze(
     model: MODELS.main,
     fallbackModel: MODELS.fast,
   });
-  const roastAlt = str(raw.roastAlt, 280);
-  const checked = dropFalsePricingClaims(sanitize(raw, fallback, comps), roastAlt, c, fallback);
+  let sanitized = sanitize(raw, fallback, comps);
+  let roastAlt = str(raw.roastAlt, 280);
+
+  // If the first AI pass omitted critical paid sections, retry once rather than shipping template placeholders.
+  const missing = missingAiFields(sanitized);
+  if (missing.length > 0) {
+    console.warn(`[analyze] missing required AI field(s): ${missing.join(", ")}; retrying once`);
+    try {
+      const retryRaw = await groqJSON(
+        systemPrompt(!!visualAudit),
+        `${user}\n\nIMPORTANT: Your previous response omitted required fields (${missing.join(", ")}). Return the complete JSON object with every field populated.`,
+        {
+          temperature: 0.4,
+          effort: "medium",
+          maxTokens: 6000,
+          timeoutMs: 60_000,
+          model: MODELS.main,
+          fallbackModel: MODELS.fast,
+        },
+      );
+      sanitized = mergeAnalysis(sanitized, sanitize(retryRaw, fallback, comps));
+      if (!roastAlt) roastAlt = str(retryRaw.roastAlt, 280);
+    } catch (e) {
+      console.warn("[analyze] missing-field retry failed", (e as Error).message);
+    }
+  }
+
+  const checked = dropFalsePricingClaims(sanitized, roastAlt, c, fallback);
   return groundAnalysisPrices(checked, roastAlt, c, comps);
 }
 
@@ -659,16 +751,31 @@ export function groundAnalysisPrices(a: Analysis, roastAlt: string, c: CrawlResu
 /**
  * The model loves "your pricing is hidden", even when it was handed the prices. When we read prices on the
  * site, any such claim is false: drop it, and swap the roast for the alternate (or the best remaining finding).
+ * Strictly verified fallback only: never emits false "no trial" claims when FREE_OFFER_RE matches the page,
+ * and never injects demo template placeholders into paid AI reports.
  */
-function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, fallback: Analysis): Analysis {
+export function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, fallback: Analysis): Analysis {
   if (!pricesPublished(c)) return a;
+  const freeOffer = hasFreeOffer(c);
   const ok = (s: string) => !claimsHiddenPricing(s);
+  const verifiedAgainstCrawl = (s: string) => {
+    if (!ok(s)) return false;
+    if (freeOffer && CLAIMS_NO_FREE_RE.test(s)) return false;
+    if (c.home.testimonialSignals > 0 && /\bno testimonials?\b/i.test(s)) return false;
+    if (c.home.logoImages > 0 && /\bno customer logos?\b/i.test(s)) return false;
+    if (c.home.images >= 5 && /\bvery few visuals\b/i.test(s)) return false;
+    if (c.home.viewport && /\bno viewport\b/i.test(s)) return false;
+    return true;
+  };
+
   const blindSpots = a.blindSpots.filter((b) => ok(`${b.title} ${b.evidence}`));
   const safeBlindSpots = blindSpots.length
     ? blindSpots
     : a.blindSpots.filter((b) => ok(b.title)).length
       ? a.blindSpots.filter((b) => ok(b.title))
-      : fallback.blindSpots.filter((b) => ok(`${b.title} ${b.evidence}`));
+      : a.mode === "ai"
+        ? []
+        : fallback.blindSpots.filter((b) => verifiedAgainstCrawl(`${b.title} ${b.evidence}`));
   let roast = a.roast;
   if (!ok(roast)) {
     const top = safeBlindSpots[0];
@@ -679,12 +786,17 @@ function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, f
   for (const k of SCORE_KEYS) {
     const issues = scores[k].issues.filter(ok);
     const fixes = scores[k].fixes.filter(ok);
-    const hook = scores[k].hook && ok(scores[k].hook!) ? scores[k].hook : fallback.scores[k].hook;
+    const hook =
+      scores[k].hook && ok(scores[k].hook!)
+        ? scores[k].hook
+        : fallback.scores[k].hook && verifiedAgainstCrawl(fallback.scores[k].hook!)
+          ? fallback.scores[k].hook
+          : "";
     scores[k] = {
       ...scores[k],
       hook,
-      issues: issues.length ? issues : fallback.scores[k].issues.filter(ok),
-      fixes: fixes.length ? fixes : fallback.scores[k].fixes.filter(ok),
+      issues: issues.length ? issues : a.mode === "ai" ? [] : fallback.scores[k].issues.filter(verifiedAgainstCrawl),
+      fixes: fixes.length ? fixes : a.mode === "ai" ? [] : fallback.scores[k].fixes.filter(verifiedAgainstCrawl),
     };
   }
   const growth = a.growth.filter((g) => ok(`${g.title} ${g.detail}`));
@@ -698,8 +810,13 @@ function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, f
     verdict: ok(a.verdict) ? a.verdict : "Strong page, softer edges",
     blindSpots: safeBlindSpots,
     scores,
-    growth: growth.length ? growth : fallback.growth.filter((g) => ok(`${g.title} ${g.detail}`)),
+    growth: growth.length ? growth : a.mode === "ai" ? [] : fallback.growth.filter((g) => verifiedAgainstCrawl(`${g.title} ${g.detail}`)),
     comparison: comparison.length ? comparison : a.comparison,
-    objections: objections.length ? objections : (fallback.objections || []).filter((o) => ok(`${o.objection} ${o.whyTheyThinkIt}`)),
+    objections:
+      objections.length
+        ? objections
+        : a.mode === "ai"
+          ? []
+          : (fallback.objections || []).filter((o) => verifiedAgainstCrawl(`${o.objection} ${o.whyTheyThinkIt}`)),
   };
 }

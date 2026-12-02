@@ -192,7 +192,12 @@ export default async function Home() {
               <p className="text-[14px] font-semibold text-ink">Free roast</p>
               <p className="mt-3 text-[40px] font-semibold leading-none tracking-display">Free</p>
               <ul className="mt-6 flex-1 space-y-2.5 text-[14px] text-ink-2">
-                {["Overall score out of 100", "One-line verdict", "Shareable roast for X", "No signup"].map((f) => (
+                {[
+                  "Overall score + all 5 sub-score hooks",
+                  "Your #1 blind spot with evidence & fix",
+                  "1 full competitor teardown + Page vs page table",
+                  "Shareable roast card · No signup",
+                ].map((f) => (
                   <li key={f} className="flex gap-2">
                     <Check size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden="true" />
                     {f}

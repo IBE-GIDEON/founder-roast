@@ -3,9 +3,10 @@ import { randomBytes } from "node:crypto";
 import { accessKeyFor } from "./access";
 import { overallFrom, pageDump, signalLines } from "./analyze";
 import { CrawlError, crawlSite, type CrawlResult } from "./crawl";
+import { sendAdminRefundAlert } from "./email";
 import { aiEnabled, AnalyzeError, groqJSON } from "./groq";
 import { getReport, newId, refreshReportCache, type RoastEvent } from "./reports";
-import { CHARGES_IN_USD, IS_PROD, RECHECK_REFUND_USD_CENTS, withUsd } from "./site";
+import { CHARGES_IN_USD, IS_PROD, RECHECK_USD_CENTS, withUsd } from "./site";
 import { getJSON, setJSON, store } from "./store";
 import { refundTransaction } from "./paystack";
 import { SCORE_KEYS, SCORE_META, type Report, type ScoreKey, type TraceLine } from "./types";
@@ -22,6 +23,8 @@ export interface RecheckPayment {
   /** Paystack transaction reference (used to verify and to refund). Null in dev mode. */
   reference: string | null;
   amount: number;
+  /** Historical USD price paid at checkout time, so past Fix Check pages never drift if prices change later. */
+  usdCents?: number;
   dev: boolean;
   createdAt: string;
   recheckId?: string;
@@ -49,7 +52,9 @@ export interface Recheck {
   before: { overall: number; scores: Record<ScoreKey, number> };
   after: { overall: number; scores: Record<ScoreKey, number> };
   allClear: boolean;
-  refund: { amount: number; status: "refunded" | "simulated" | "failed" | "none"; id?: string };
+  /** Historical USD price paid for this Fix Check. */
+  usdCents?: number;
+  refund: { amount: number; refundUsdCents?: number; status: "refunded" | "simulated" | "failed" | "none"; id?: string };
   trace: TraceLine[];
 }
 
@@ -63,6 +68,9 @@ export interface RecheckSummary {
 }
 
 const DAY = 60 * 60 * 24;
+const RECHECK_PAY_TTL = 365 * DAY;
+const RECHECK_LOCK_TTL = 180;
+const MANUAL_REFUND_TTL = 3650 * DAY;
 
 // ── storage ──────────────────────────────────────────────────────────
 
@@ -70,8 +78,13 @@ export async function createRecheckPayment(p: Omit<RecheckPayment, "token" | "cr
   const token = p.reference ? `ps_${p.reference.replace(/[^A-Za-z0-9-]/g, "")}` : `dev_${randomBytes(9).toString("base64url")}`;
   const existing = await getRecheckPayment(token);
   if (existing) return existing;
-  const rec: RecheckPayment = { ...p, token, createdAt: new Date().toISOString() };
-  await setJSON(`recheckpay:${token}`, rec, 30 * DAY);
+  const rec: RecheckPayment = {
+    ...p,
+    usdCents: p.usdCents ?? RECHECK_USD_CENTS,
+    token,
+    createdAt: new Date().toISOString(),
+  };
+  await setJSON(`recheckpay:${token}`, rec, RECHECK_PAY_TTL);
   return rec;
 }
 
@@ -590,22 +603,64 @@ function rescore(r: Report, items: CheckItem[]) {
   return { before: { overall: r.overall, scores: before }, after: { overall: Math.max(r.overall, overallFrom(wrap(after))), scores: after } };
 }
 
-async function refundHalf(p: RecheckPayment): Promise<Recheck["refund"]> {
-  // Exact half in USD ($7.50 for $15); whole currency units in higher-denomination currencies (e.g. ₦10,150).
+export async function refundHalf(
+  p: RecheckPayment,
+  reportDomain: string,
+  deps: {
+    refundFn?: typeof refundTransaction;
+    alertFn?: typeof sendAdminRefundAlert;
+  } = {},
+): Promise<Recheck["refund"]> {
+  const refundFn = deps.refundFn ?? refundTransaction;
+  const alertFn = deps.alertFn ?? sendAdminRefundAlert;
+  // Exact half in USD ($4.50 for $9); whole currency units in higher-denomination currencies (e.g. ₦6,100).
   const amount = CHARGES_IN_USD ? Math.floor(p.amount / 2) : Math.floor(p.amount / 200) * 100;
-  if (amount <= 0) return { amount: 0, status: "failed" };
-  if (p.dev) return { amount, status: "simulated" };
-  if (!p.reference) return { amount, status: "failed" };
+  const refundUsdCents = Math.floor((p.usdCents ?? RECHECK_USD_CENTS) / 2);
+
+  const recordFailedRefund = async (reason: string) => {
+    const refKey = p.reference || p.token;
+    const amountLabel = withUsd(amount, refundUsdCents);
+    await setJSON(
+      `refund:manual:${refKey}`,
+      {
+        reportId: p.reportId,
+        domain: reportDomain,
+        reference: p.reference,
+        token: p.token,
+        amount,
+        refundUsdCents,
+        amountLabel,
+        reason,
+        createdAt: new Date().toISOString(),
+      },
+      MANUAL_REFUND_TTL,
+    ).catch((err) => console.error("[recheck] failed to persist manual refund record", err));
+    await alertFn(reportDomain, refKey, amountLabel, reason).catch((err) =>
+      console.error("[recheck] failed to send admin refund alert", err),
+    );
+  };
+
+  if (amount <= 0) {
+    await recordFailedRefund("Computed half refund amount was 0 or negative.");
+    return { amount: 0, refundUsdCents, status: "failed" };
+  }
+  if (p.dev) return { amount, refundUsdCents, status: "simulated" };
+  if (!p.reference) {
+    await recordFailedRefund("Missing Paystack transaction reference on non-dev recheck payment.");
+    return { amount, refundUsdCents, status: "failed" };
+  }
   try {
-    const refund = await refundTransaction(
+    const refund = await refundFn(
       p.reference,
       amount,
       "Everything from your roast is fixed. Here's half your fix check back. Your landing page is up to date.",
     );
-    return { amount, status: "refunded", id: refund.id };
+    return { amount, refundUsdCents, status: "refunded", id: refund.id };
   } catch (e) {
+    const reason = (e as Error)?.message || "Paystack refund request failed";
     console.error("[recheck] refund failed", e);
-    return { amount, status: "failed" };
+    await recordFailedRefund(reason);
+    return { amount, refundUsdCents, status: "failed" };
   }
 }
 
@@ -631,7 +686,7 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
       return;
     }
   }
-  if (!(await store().setNX(`recheckrun:${token}`, "1", 600))) {
+  if (!(await store().setNX(`recheckrun:${token}`, "1", RECHECK_LOCK_TTL))) {
     throw new CrawlError("This fix check is already running. Give it a minute and refresh.", 409);
   }
 
@@ -687,12 +742,14 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
     const scores = rescore(report, items);
     if (allClear) scores.after.overall = Math.max(scores.after.overall, 90);
 
+    const paidUsdCents = pay.usdCents ?? RECHECK_USD_CENTS;
     let refund: Recheck["refund"] = { amount: 0, status: "none" };
     if (allClear) {
       step("All clear. Nothing left to fix", "ok", "Your landing page is up to date.");
-      refund = await refundHalf(pay);
+      refund = await refundHalf(pay, report.domain);
+      const refundUsdCents = refund.refundUsdCents ?? Math.floor(paidUsdCents / 2);
       if (refund.status === "refunded" || refund.status === "simulated") {
-        step(`Refunding half your fix check`, "ok", `${withUsd(refund.amount, RECHECK_REFUND_USD_CENTS)} back to your card${refund.status === "simulated" ? " (dev mode: simulated)" : ""}`);
+        step(`Refunding half your fix check`, "ok", `${withUsd(refund.amount, refundUsdCents)} back to your card${refund.status === "simulated" ? " (dev mode: simulated)" : ""}`);
       } else {
         step("Refund needs a manual review", "warn", "We'll process your half refund by hand.");
       }
@@ -710,11 +767,12 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
       items,
       ...scores,
       allClear,
+      usdCents: paidUsdCents,
       refund,
       trace,
     };
     await setJSON(`recheck:${rc.id}`, rc);
-    await setJSON(`recheckpay:${token}`, { ...pay, recheckId: rc.id }, 30 * DAY);
+    await setJSON(`recheckpay:${token}`, { ...pay, recheckId: rc.id }, RECHECK_PAY_TTL);
     const list = await listRechecks(report.id);
     list.push({ id: rc.id, createdAt: rc.createdAt, overall: rc.after.overall, allClear, fixed, total: items.length });
     await setJSON(`rechecks:${report.id}`, list);
