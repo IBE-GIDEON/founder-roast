@@ -30,8 +30,8 @@ export default function Terms() {
       </p>
       <h2>Refunds</h2>
       <p>
-        If your report fails to generate, or is clearly broken or about the wrong site, email {contact} within 7 days of purchase and we&apos;ll
-        refund you in full. Because the report is delivered instantly, we don&apos;t otherwise offer refunds for change of mind.
+        Every full report comes with a 7-day money-back guarantee: if you don&apos;t get at least 3 actionable fixes you hadn&apos;t thought of, or
+        your report fails to generate or is broken, email {contact} within 7 days of purchase and we&apos;ll refund you in full.
       </p>
       <h2>Acceptable use</h2>
       <p>

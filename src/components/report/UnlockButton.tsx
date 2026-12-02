@@ -1,10 +1,16 @@
 "use client";
 
-import { Lock, X } from "lucide-react";
+import { Check, Lock, ShieldCheck, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 const EMAIL_KEY = "fr_email";
+const UNLOCK_ITEMS = [
+  "Full idea roast & risks",
+  "All blind spots + fixes",
+  "Competitor & graveyard teardown",
+  "Growth plan + hero rewrite + PDF",
+];
 
 export function UnlockButton({
   id,
@@ -113,7 +119,17 @@ export function UnlockButton({
                   <X size={16} />
                 </button>
               </div>
-              <label htmlFor={emailId} className="mt-5 block text-[12.5px] font-medium text-ink-2">
+              {kind === "report" && (
+                <ul className="mt-4 space-y-1.5 rounded-md border border-line bg-[#fafbfc] px-3.5 py-3 text-[12.5px] text-ink-2">
+                  {UNLOCK_ITEMS.map((item) => (
+                    <li key={item} className="flex items-center gap-2">
+                      <Check size={13} strokeWidth={2.5} className="shrink-0 text-[#12b76a]" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label htmlFor={emailId} className="mt-4 block text-[12.5px] font-medium text-ink-2">
                 Email
               </label>
               <input
@@ -141,7 +157,13 @@ export function UnlockButton({
                 {busy && <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/70 border-t-transparent" aria-hidden="true" />}
                 {busy ? "Opening secure checkout…" : `Pay ${price}`}
               </button>
-              <p className="mt-3 text-center text-[11.5px] text-faint">Secure payment by Paystack</p>
+              {kind === "report" && (
+                <p className="mt-3 flex items-start gap-2 rounded-md border border-[#abefc6]/80 bg-[#f6fef9] px-3 py-2 text-[11.5px] leading-snug text-[#067647]">
+                  <ShieldCheck size={14} className="mt-[1px] shrink-0 text-[#079455]" aria-hidden="true" />
+                  <span>7-day money-back guarantee if you don&apos;t get at least 3 actionable fixes you hadn&apos;t thought of.</span>
+                </p>
+              )}
+              <p className="mt-2.5 text-center text-[11.5px] text-faint">Secure payment by Paystack</p>
             </form>
           </div>,
           document.body,

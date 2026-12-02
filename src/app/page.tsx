@@ -241,6 +241,9 @@ export default async function Home() {
               <Link href="#roast" className="relative mt-8 rounded-full bg-white px-4 py-2.5 text-center text-[14px] font-medium text-ink transition hover:bg-white/90">
                 Start with a free roast
               </Link>
+              <p className="relative mt-3 text-center text-[11.5px] leading-snug text-white/55">
+                7-day money-back guarantee if you don&apos;t get at least 3 actionable fixes you hadn&apos;t thought of.
+              </p>
             </div>
             <div className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-white px-6 py-4 sm:col-span-2 sm:flex-row sm:items-center">
               <p className="text-[14px] font-semibold text-ink">

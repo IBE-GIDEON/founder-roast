@@ -26,7 +26,7 @@ const QA: [string, string][] = [
   ["My site is built with JavaScript. Will it work?", "Usually, yes. If the raw HTML is empty we fall back to a rendered read of the page."],
   [
     "Can I get a refund?",
-    "If your report fails to generate or is clearly broken, email us within 7 days and we’ll refund you in full.",
+    "Yes. Every full report comes with a 7-day money-back guarantee: if you don't get at least 3 actionable fixes you hadn't thought of (or anything breaks), email us within 7 days and we’ll refund you in full.",
   ],
   [
     "Who can see my report?",
