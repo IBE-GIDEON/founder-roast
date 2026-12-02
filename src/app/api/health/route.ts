@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { aiEnabled, secondEngine, visionEnabled } from "@/lib/groq";
+import { intelEnabled } from "@/lib/intel";
 import { chargeLabel, usdRate } from "@/lib/pricing";
 import { screenshotEnabled } from "@/lib/screenshot";
 import { CURRENCY, PRICE_LABEL, RECHECK_LABEL } from "@/lib/site";
@@ -17,6 +18,7 @@ export async function GET() {
       secondAi: secondEngine() ?? false,
       screenshots: screenshotEnabled(),
       vision: visionEnabled(),
+      search: intelEnabled(),
       storage: !!(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL),
       payments: !!process.env.PAYSTACK_SECRET_KEY,
       email: !!((process.env.SMTP_USER && process.env.SMTP_PASS) || process.env.RESEND_API_KEY),

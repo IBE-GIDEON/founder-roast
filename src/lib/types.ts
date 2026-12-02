@@ -77,6 +77,12 @@ export interface Competitor {
   signals?: PageSignals;
 }
 
+/** Real user complaint mined from external communities (Reddit, HN, G2). */
+export interface UserComplaint {
+  complaint: string;
+  sourceUrl?: string;
+}
+
 /** Paid: how you stack up against one competitor. */
 export interface CompetitorInsight {
   domain: string;
@@ -84,6 +90,7 @@ export interface CompetitorInsight {
   theyDoBetter: string;
   youDoBetter: string;
   steal: string;
+  userComplaints?: UserComplaint[];
 }
 
 /** Paid: the business itself, not just the page. */
@@ -290,6 +297,7 @@ export function toFreeReport(r: Report): FreeReport {
           theyDoBetter: firstComp.theyDoBetter,
           youDoBetter: firstComp.youDoBetter,
           steal: firstComp.steal,
+          ...(firstComp.userComplaints?.length ? { userComplaints: firstComp.userComplaints } : {}),
         }
       : null,
     ideaPreview: r.idea ? { verdict: r.idea.verdict, hardQuestion: r.idea.hardQuestion } : null,

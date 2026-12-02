@@ -191,6 +191,24 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
                       ))}
                     </View>
                   )}
+                  {ins?.userComplaints && ins.userComplaints.length > 0 && (
+                    <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: line }}>
+                      <Text style={{ fontSize: 8, color: "#b42318", fontFamily: "Helvetica-Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 3 }}>
+                        What users hate about them
+                      </Text>
+                      <Bullets
+                        items={ins.userComplaints.map((u) => {
+                          let host = "";
+                          if (u.sourceUrl) {
+                            try {
+                              host = new URL(u.sourceUrl).hostname.replace(/^www\./i, "");
+                            } catch {}
+                          }
+                          return host ? `${u.complaint} (${host})` : u.complaint;
+                        })}
+                      />
+                    </View>
+                  )}
                 </View>
               );
             })}

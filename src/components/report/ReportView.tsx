@@ -9,6 +9,7 @@ import {
   Minus,
   Skull,
   Download,
+  ExternalLink,
   Eye,
   FileText,
   Gauge,
@@ -67,6 +68,26 @@ const impactStyle = {
   medium: "bg-[#eff8ff] text-[#175cd3] ring-[#b2ddff]",
   low: "bg-[#f2f4f7] text-[#344054] ring-[#e4e7ec]",
 } as const;
+
+function complaintSource(rawUrl?: string): { href: string; label: string } | null {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    const label =
+      host === "reddit.com" || host.endsWith(".reddit.com")
+        ? "Reddit"
+        : host === "news.ycombinator.com"
+          ? "HN"
+          : host === "g2.com" || host.endsWith(".g2.com")
+            ? "G2"
+            : host;
+    return { href: u.toString(), label };
+  } catch {
+    return null;
+  }
+}
 
 function SectionHead({ id, title, meta, locked }: { id: string; title: string; meta?: string; locked?: boolean }) {
   return (
@@ -630,19 +651,55 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                         </div>
                       </div>
                       {insight ? (
-                        <dl className={`mt-4 grid gap-px overflow-hidden rounded-md border border-line bg-line ${insight.whyWinning ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
-                          {[
-                            ...(insight.whyWinning ? [["Why they're winning", insight.whyWinning]] : []),
-                            ["They do better", insight.theyDoBetter],
-                            ["Where you win", insight.youDoBetter],
-                            ["Steal this", insight.steal],
-                          ].map(([k, v]) => (
-                            <div key={k} className="bg-white p-3.5">
-                              <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">{k}</dt>
-                              <dd className="mt-1 text-[13px] leading-relaxed text-ink-2">{v}</dd>
+                        <div className="mt-4 overflow-hidden rounded-md border border-line">
+                          <dl className={`grid gap-px bg-line ${insight.whyWinning ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+                            {[
+                              ...(insight.whyWinning ? [["Why they're winning", insight.whyWinning]] : []),
+                              ["They do better", insight.theyDoBetter],
+                              ["Where you win", insight.youDoBetter],
+                              ["Steal this", insight.steal],
+                            ].map(([k, v]) => (
+                              <div key={k} className="bg-white p-3.5">
+                                <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">{k}</dt>
+                                <dd className="mt-1 text-[13px] leading-relaxed text-ink-2">{v}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          {insight.userComplaints && insight.userComplaints.length > 0 && (
+                            <div className="border-t border-line bg-[#fffbfa] px-3.5 py-3">
+                              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#b42318]">
+                                What users hate about them
+                              </p>
+                              <ul className="mt-2 space-y-1.5">
+                                {insight.userComplaints.map((uc, idx) => {
+                                  const src = complaintSource(uc.sourceUrl);
+                                  return (
+                                    <li
+                                      key={`${idx}-${uc.complaint}`}
+                                      className="flex items-start justify-between gap-3 text-[13px] leading-relaxed text-ink-2"
+                                    >
+                                      <span className="flex gap-2">
+                                        <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#f04438]" aria-hidden="true" />
+                                        <span>{uc.complaint}</span>
+                                      </span>
+                                      {src && (
+                                        <a
+                                          href={src.href}
+                                          target="_blank"
+                                          rel="noopener noreferrer nofollow"
+                                          className="inline-flex shrink-0 items-center gap-1 rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[11px] text-muted transition-colors hover:border-ink-2 hover:text-ink"
+                                        >
+                                          {src.label}
+                                          <ExternalLink size={10} aria-hidden="true" />
+                                        </a>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
                             </div>
-                          ))}
-                        </dl>
+                          )}
+                        </div>
                       ) : !unlocked ? (
                         <p className="mt-3 flex items-center gap-1.5 rounded-md border border-line bg-[#fafbfc] px-3 py-2 text-[12.5px] text-muted">
                           <Lock size={12} className="shrink-0 text-faint" aria-hidden="true" />

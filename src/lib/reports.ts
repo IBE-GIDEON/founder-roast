@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { analyze, companyName } from "./analyze";
 import { guessMarket, readCompetitor, sameMarket, signalsOf, type CompetitorRead } from "./competitors";
 import { aiEnabled, analyzeVisuals } from "./groq";
+import { intelEnabled, mineCompetitorComplaints } from "./intel";
 import { captureScreenshots, persistScreenshots, screenshotEnabled } from "./screenshot";
 import { strategize } from "./strategy";
 import { cacheKeyFor, crawlSite, normalizeUrl } from "./crawl";
@@ -188,6 +189,10 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   }
   if (comps.length) step("Comparing your page with theirs, side by side", "info", `You vs ${comps.map((c) => c.name).join(", ")}`);
 
+  const canMineIntel = intelEnabled() && comps.length > 0;
+  const intelPromise = canMineIntel ? mineCompetitorComplaints(comps) : Promise.resolve([]);
+  if (canMineIntel) step("Scanning user complaints about your competitors", "info", "Reddit, Hacker News & G2");
+
   // 3. The verdict: visual inspection, page roast and business roast
   const captured = await capturePromise.catch(() => null);
   if (captured) {
@@ -214,7 +219,19 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     }
     return analyze(crawl, comps, market, visualAudit);
   };
-  const [analysis, strategy] = await Promise.all([runPageAnalysis(), strategize(crawl, comps, market)]);
+  const runStrategy = async () => {
+    const intel = await intelPromise.catch(() => []);
+    if (intel.length) {
+      const total = intel.reduce((n, x) => n + x.snippets.length, 0);
+      step(
+        "Mined real competitor complaints",
+        "ok",
+        `${total} post${total === 1 ? "" : "s"} across ${intel.length} competitor${intel.length === 1 ? "" : "s"}`,
+      );
+    }
+    return strategize(crawl, comps, market, intel);
+  };
+  const [analysis, strategy] = await Promise.all([runPageAnalysis(), runStrategy()]);
   step(
     "Graveyard checked",
     strategy.graveyard.length || strategy.categoryTraps.length ? "ok" : "info",
@@ -237,7 +254,15 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     domain: host,
     createdAt: new Date().toISOString(),
     ...analysis,
-    comparison: analysis.comparison.map((c) => ({ ...c, whyWinning: strategy.winners.find((w) => w.domain === c.domain)?.whyWinning })),
+    comparison: analysis.comparison.map((c) => {
+      const whyWinning = strategy.winners.find((w) => w.domain === c.domain)?.whyWinning;
+      const userComplaints = strategy.complaints[c.domain];
+      return {
+        ...c,
+        ...(whyWinning ? { whyWinning } : {}),
+        ...(userComplaints?.length ? { userComplaints } : {}),
+      };
+    }),
     category: market.category,
     competitors: comps.map(({ name, domain, logo, headline, description, signals }) => ({ name, domain, logo, headline, description, signals })),
     trace,
