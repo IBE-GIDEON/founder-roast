@@ -3,6 +3,7 @@ import path from "node:path";
 import { ImageResponse } from "next/og";
 import { getReport } from "@/lib/reports";
 import { scoreColor, watermarkHost } from "@/lib/site";
+import { SCORE_KEYS, type ScoreKey } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -61,7 +62,14 @@ function Puff({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
   );
 }
 
-/** 1200×630 roast card: used as the og:image and as the downloadable image for X posts. Watermarked. */
+const SHORT_LABEL: Record<ScoreKey, string> = {
+  design: "Design",
+  trust: "Trust",
+  positioning: "Positioning",
+  revenue: "Revenue",
+};
+
+/** 1200×630 roast card: used as the og:image and as the downloadable image for X/LinkedIn posts. Watermarked. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const r = await getReport(id);
@@ -69,7 +77,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   const host = watermarkHost(req);
   const color = scoreColor(r.overall);
-  const roast = r.roast.length > 170 ? r.roast.slice(0, 167).trimEnd() + "…" : r.roast;
+  const verdict = r.verdict.length > 56 ? r.verdict.slice(0, 53).trimEnd() + "…" : r.verdict;
+  const roast = r.roast.length > 148 ? r.roast.slice(0, 145).trimEnd() + "…" : r.roast;
+  const firstBlindSpot = r.blindSpots?.[0]?.title
+    ? r.blindSpots[0].title.length > 68
+      ? r.blindSpots[0].title.slice(0, 65).trimEnd() + "…"
+      : r.blindSpots[0].title
+    : null;
+  const subScores = SCORE_KEYS.map((k) => ({ key: k, label: SHORT_LABEL[k], score: r.scores[k].score }));
+  const lowestSub = [...subScores].sort((a, b) => a.score - b.score)[0];
+  const leakKey = lowestSub && lowestSub.score < 70 ? lowestSub.key : null;
   const download = new URL(req.url).searchParams.get("download") === "1";
 
   const img = new ImageResponse(
@@ -90,52 +107,138 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         <Puff x={760} y={455} w={520} h={250} />
         <Puff x={980} y={-70} w={300} h={150} />
 
-        <div style={{ display: "flex", flexDirection: "column", padding: "56px 64px", width: "100%" }}>
-          <div style={{ display: "flex", alignItems: "center", fontSize: 26, color: "rgba(14,17,22,0.7)", fontWeight: 600 }}>
-            <div style={{ display: "flex", width: 14, height: 14, borderRadius: 7, background: "#ff5a1f", marginRight: 12 }} />
-            {r.domain} got roasted
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "36px 56px 28px 56px", width: "100%", height: "100%" }}>
+          {/* top bar */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+            <div style={{ display: "flex", alignItems: "center", fontSize: 24, color: "rgba(14,17,22,0.75)", fontWeight: 600 }}>
+              <div style={{ display: "flex", width: 13, height: 13, borderRadius: 7, background: "#ff5a1f", marginRight: 11 }} />
+              {r.domain} got roasted
+            </div>
+            {r.category ? (
+              <div
+                style={{
+                  display: "flex",
+                  background: "rgba(255,255,255,0.68)",
+                  color: "#0e1116",
+                  fontSize: 16,
+                  fontWeight: 600,
+                  padding: "6px 14px",
+                  borderRadius: 999,
+                }}
+              >
+                {r.category.length > 32 ? r.category.slice(0, 29).trimEnd() + "…" : r.category}
+              </div>
+            ) : (
+              <div style={{ display: "flex" }} />
+            )}
           </div>
 
+          {/* main card */}
           <div
             style={{
               display: "flex",
-              marginTop: 28,
+              flexDirection: "column",
               background: "rgba(255,255,255,0.97)",
-              borderRadius: 32,
-              padding: "40px 44px",
+              borderRadius: 28,
               boxShadow: "0 30px 60px -20px rgba(30,70,140,0.45)",
-              alignItems: "center",
+              overflow: "hidden",
+              width: "100%",
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 230, marginRight: 40 }}>
-              <div style={{ display: "flex", fontSize: 150, fontWeight: 800, color, lineHeight: 1, letterSpacing: -6 }}>{r.overall}</div>
-              <div style={{ display: "flex", fontSize: 24, color: "#98a1b0", marginTop: 6 }}>out of 100</div>
+            {/* upper verdict + score */}
+            <div style={{ display: "flex", padding: "30px 40px 26px 40px", alignItems: "center" }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 204, marginRight: 34 }}>
+                <div style={{ display: "flex", fontSize: 126, fontWeight: 800, color, lineHeight: 1, letterSpacing: -5 }}>{r.overall}</div>
+                <div style={{ display: "flex", fontSize: 20, color: "#98a1b0", marginTop: 6 }}>out of 100</div>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", flex: 1, borderLeft: "2px solid #e6e9ef", paddingLeft: 34 }}>
+                <div style={{ display: "flex", fontSize: 34, fontWeight: 800, color: "#0e1116", letterSpacing: -0.8, lineHeight: 1.12 }}>{verdict}</div>
+                <div style={{ display: "flex", fontSize: 22, color: "#30363f", marginTop: 14, lineHeight: 1.38 }}>“{roast}”</div>
+              </div>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", flex: 1, borderLeft: "2px solid #e6e9ef", paddingLeft: 40 }}>
-              <div style={{ display: "flex", fontSize: 38, fontWeight: 800, color: "#0e1116", letterSpacing: -1, lineHeight: 1.1 }}>{r.verdict}</div>
-              <div style={{ display: "flex", fontSize: 26, color: "#30363f", marginTop: 18, lineHeight: 1.4 }}>“{roast}”</div>
+
+            {/* bottom strip: 4 sub-score pills + #1 blind spot teaser */}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                borderTop: "1.5px solid #e6e9ef",
+                background: "#fafbfc",
+                padding: "18px 40px 20px 40px",
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "row", alignItems: "center" }}>
+                {subScores.map((s, idx) => {
+                  const isLeak = leakKey === s.key;
+                  const c = scoreColor(s.score);
+                  return (
+                    <div
+                      key={s.key}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        background: isLeak ? "#fffbfa" : "#ffffff",
+                        border: isLeak ? "1.5px solid #fecdca" : "1.5px solid #e6e9ef",
+                        borderRadius: 999,
+                        padding: "7px 16px",
+                        marginRight: idx < subScores.length - 1 ? 12 : 0,
+                      }}
+                    >
+                      <div style={{ display: "flex", width: 9, height: 9, borderRadius: 5, background: c, marginRight: 8 }} />
+                      <div style={{ display: "flex", fontSize: 17, fontWeight: 600, color: isLeak ? "#b42318" : "#5b6474", marginRight: 8 }}>
+                        {s.label}
+                      </div>
+                      <div style={{ display: "flex", fontSize: 19, fontWeight: 800, color: c }}>{s.score}</div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {firstBlindSpot && (
+                <div style={{ display: "flex", alignItems: "center", marginTop: 14 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      background: "#fef3f2",
+                      border: "1px solid #fecdca",
+                      color: "#b42318",
+                      fontSize: 13,
+                      fontWeight: 800,
+                      letterSpacing: 0.8,
+                      padding: "5px 10px",
+                      borderRadius: 6,
+                      marginRight: 12,
+                    }}
+                  >
+                    BLIND SPOT #1
+                  </div>
+                  <div style={{ display: "flex", fontSize: 19, fontWeight: 600, color: "#0e1116" }}>{firstBlindSpot}</div>
+                </div>
+              )}
             </div>
           </div>
-        </div>
 
-        {/* watermark */}
-        <div
-          style={{
-            position: "absolute",
-            right: 48,
-            bottom: 36,
-            display: "flex",
-            alignItems: "center",
-            background: "#0e1116",
-            color: "white",
-            fontSize: 24,
-            fontWeight: 600,
-            padding: "12px 22px",
-            borderRadius: 999,
-          }}
-        >
-          <div style={{ display: "flex", width: 12, height: 12, borderRadius: 6, background: "#ff5a1f", marginRight: 10 }} />
-          Roast yours at {host}
+          {/* footer row + watermark */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+            <div style={{ display: "flex", fontSize: 19, fontWeight: 600, color: "rgba(14,17,22,0.68)" }}>
+              Full teardown, competitor gaps &amp; hero rewrite →
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                background: "#0e1116",
+                color: "white",
+                fontSize: 21,
+                fontWeight: 600,
+                padding: "10px 20px",
+                borderRadius: 999,
+              }}
+            >
+              <div style={{ display: "flex", width: 11, height: 11, borderRadius: 6, background: "#ff5a1f", marginRight: 10 }} />
+              Roast yours at {host}
+            </div>
+          </div>
         </div>
       </div>
     ),

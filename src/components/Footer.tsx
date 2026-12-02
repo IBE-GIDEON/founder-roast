@@ -8,7 +8,8 @@ export function Footer() {
       title: "Product",
       links: [
         { href: "/#roast", label: "Roast my site" },
-        { href: "/#sample", label: "Sample roast" },
+        { href: "/examples", label: "Examples" },
+        { href: "/r/sample", label: "Sample roast" },
         { href: "/#report", label: "What you get" },
         { href: "/#pricing", label: "Pricing" },
       ],
