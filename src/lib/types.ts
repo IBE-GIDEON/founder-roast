@@ -137,6 +137,13 @@ export interface BlindSpot {
   fix: string;
 }
 
+/** Paid: a realistic buyer objection the page fails to answer, plus ready-to-paste copy to neutralize it. */
+export interface BuyerObjection {
+  objection: string;
+  whyTheyThinkIt: string;
+  suggestedCopy: string;
+}
+
 /** Facts pulled from the crawl. Safe to show publicly. */
 export interface SiteSummary {
   title: string;
@@ -190,6 +197,7 @@ export interface Report {
   features?: FeatureMap | null;
   graveyard?: FailedStartup[];
   categoryTraps?: CategoryTrap[];
+  objections?: BuyerObjection[];
   screenshots?: Screenshots;
   visualAudit?: VisualAudit | null;
 }
@@ -233,7 +241,7 @@ export type FreeReport = Pick<
   firstComparison: CompetitorInsight | null;
   ideaPreview: { verdict: string; hardQuestion: string } | null;
   /** Counts only, so the free view can say what's inside without giving it away. */
-  teasers: { hasIdea: boolean; gaps: number; graveyard: number; traps: number; hasVisualAudit?: boolean };
+  teasers: { hasIdea: boolean; gaps: number; graveyard: number; traps: number; objections: number; hasVisualAudit?: boolean };
 };
 
 function fallbackHook(summary: string): string {
@@ -309,6 +317,7 @@ export function toFreeReport(r: Report): FreeReport {
       gaps: r.features?.gaps.length ?? 0,
       graveyard: r.graveyard?.length ?? 0,
       traps: r.categoryTraps?.length ?? 0,
+      objections: r.objections?.length ?? 0,
       hasVisualAudit: !!r.visualAudit,
     },
   };

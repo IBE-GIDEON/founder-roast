@@ -7,6 +7,7 @@ import {
   SCORE_KEYS,
   SCORE_META,
   type BlindSpot,
+  type BuyerObjection,
   type CompetitorInsight,
   type GrowthIdea,
   type Report,
@@ -20,7 +21,7 @@ export { AnalyzeError };
 
 export type Analysis = Pick<
   Report,
-  "mode" | "company" | "oneLiner" | "verdict" | "roast" | "overall" | "scores" | "growth" | "rewrite" | "comparison" | "blindSpots"
+  "mode" | "company" | "oneLiner" | "verdict" | "roast" | "overall" | "scores" | "growth" | "rewrite" | "comparison" | "blindSpots" | "objections"
 >;
 
 // ── Heuristic signals (fed to the model as facts, and used for demo mode) ──
@@ -228,6 +229,11 @@ Return ONLY a JSON object with exactly this shape:
     "revenue":     { same shape }
   },
   "growth": [ 5-7 items: { "title": "short imperative", "detail": "2-3 sentences: what to do and why it moves revenue, referencing competitors where useful", "impact": "high|medium|low", "effort": "low|medium|high" } ],
+  "objections": [ 3-5 realistic, specific buyer objections this landing page currently fails to answer — grounded in their actual copy, pricing, missing proof, or named competitors (never generic filler like 'Is it worth it?'): {
+      "objection": "the exact skeptical question a buyer thinks in the first 30 seconds, max 18 words (e.g. 'Why pay $39/seat when Fathom is free?')",
+      "whyTheyThinkIt": "what on the page (or missing from it) triggers that doubt, citing specifics, max 30 words",
+      "suggestedCopy": "1-2 ready-to-paste sentences to neutralize this objection directly on the page (use [brackets] for unknown metrics; never invent facts), max 45 words"
+  } ],
   "rewrite": {
     "headline": "max 10 words, specific outcome for a specific customer, clearly different from the competitors' headlines",
     "subheadline": "max 28 words",
@@ -280,6 +286,15 @@ function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: Compe
     .filter((b) => b.title && b.fix)
     .slice(0, 3);
 
+  const objections: BuyerObjection[] = objs(raw.objections)
+    .map((o) => ({
+      objection: str(o.objection, 160),
+      whyTheyThinkIt: str(o.whyTheyThinkIt, 280),
+      suggestedCopy: str(o.suggestedCopy, 360),
+    }))
+    .filter((o) => o.objection && o.whyTheyThinkIt && o.suggestedCopy)
+    .slice(0, 5);
+
   const known = new Set(comps.map((c) => c.domain));
   const comparison: CompetitorInsight[] = objs(raw.comparison)
     .map((c) => ({
@@ -317,6 +332,7 @@ function sanitize(raw: Record<string, unknown>, fallback: Analysis, comps: Compe
     rewrite,
     blindSpots: blindSpots.length ? blindSpots : fallback.blindSpots,
     comparison: comparison.length ? comparison : fallback.comparison,
+    objections: objections.length >= 2 ? objections : fallback.objections,
   };
 }
 
@@ -479,6 +495,35 @@ export function demoAnalysis(c: CrawlResult, comps: CompetitorRead[] = [], visua
       { title: "Launch a founder-led content loop", detail: "Post one teardown or customer story a week on X and LinkedIn and link it back to a dedicated landing page.", impact: "medium", effort: "medium" },
       { title: "Capture emails from non-buyers", detail: "Offer a checklist or template in exchange for an email so the 97% who leave can be nurtured.", impact: "medium", effort: "low" },
     ],
+    objections: [
+      rival
+        ? {
+            objection: `Why should I switch from ${rival.name} to ${name}?`,
+            whyTheyThinkIt: `${rival.name} already states "${rival.headline.slice(0, 60)}" and your page never explains what ${name} does better for a specific team.`,
+            suggestedCopy: `Switching from ${rival.name}? ${name} keeps your existing workflow intact and gives [specific customer] [key advantage] in under [X] minutes — no migration consultant required.`,
+          }
+        : {
+            objection: `Is ${name} actually built for someone like me?`,
+            whyTheyThinkIt: `Your headline ("${h1.slice(0, 60)}") never names a concrete customer or workflow, so visitors assume it's either too basic or too complex.`,
+            suggestedCopy: `Built specifically for [target customer] who outgrew [old way] and want [concrete outcome] without enterprise setup.`,
+          },
+      {
+        objection: "Does anyone real actually use this in production?",
+        whyTheyThinkIt: h.testimonialSignals || h.logoImages >= 3
+          ? "Proof signals appear far below the fold without concrete numbers or named outcomes."
+          : "There are no named customer quotes, case studies, or usage stats visible on the homepage.",
+        suggestedCopy: `Used by [X] teams to cut [painful task] by [Y] hours every week. Read how [Customer Name] switched in [Z] days.`,
+      },
+      {
+        objection: pricingKnown ? "What happens if my team tries it and doesn't stick with it?" : "Is this secretly expensive or locked behind a sales call?",
+        whyTheyThinkIt: pricingKnown
+          ? "No trial, guarantee, or cancellation policy appears near the primary CTA."
+          : "No starting price or plan summary appears on the homepage, so budget-conscious buyers bounce.",
+        suggestedCopy: pricingKnown
+          ? "Start free for [14 days] with no credit card required — cancel or export all your data in one click anytime."
+          : "Plans start at [$X/mo] with a free [14-day] trial and zero lock-in — try it live before talking to sales.",
+      },
+    ],
     rewrite: {
       headline: `${name}: the fastest way to [specific outcome]`,
       subheadline: `For [specific customer] who are tired of [old way]. ${name} does [core job] in [timeframe], without [main pain].`,
@@ -554,6 +599,7 @@ function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, f
   }
   const growth = a.growth.filter((g) => ok(`${g.title} ${g.detail}`));
   const comparison = a.comparison.filter((x) => ok(`${x.theyDoBetter} ${x.youDoBetter}`));
+  const objections = (a.objections || []).filter((o) => ok(`${o.objection} ${o.whyTheyThinkIt}`));
   const dropped = a.blindSpots.length - blindSpots.length + (roast !== a.roast ? 1 : 0);
   if (dropped) console.warn(`[analyze] dropped ${dropped} false "hidden pricing" claim(s)`);
   return {
@@ -564,5 +610,6 @@ function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, f
     scores,
     growth: growth.length ? growth : fallback.growth.filter((g) => ok(`${g.title} ${g.detail}`)),
     comparison: comparison.length ? comparison : a.comparison,
+    objections: objections.length ? objections : (fallback.objections || []).filter((o) => ok(`${o.objection} ${o.whyTheyThinkIt}`)),
   };
 }

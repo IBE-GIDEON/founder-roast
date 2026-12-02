@@ -364,12 +364,44 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
         <Footer host={host} domain={r.domain} />
       </Page>
 
+      {/* Buyer objections */}
+      {(r.objections?.length ?? 0) > 0 && (
+        <Page size="A4" style={s.page}>
+          <Text style={s.watermark} fixed>
+            {safePdfText(host)}
+          </Text>
+          <Text style={s.eyebrow}>Part 5</Text>
+          <Text style={[s.h2, { marginBottom: 14 }]}>Buyer objections</Text>
+          <Text style={[s.p, { color: muted, marginBottom: 14 }]}>
+            The skeptical questions visitors ask on {safePdfText(r.domain)} that your page currently leaves unanswered — and exact copy to neutralize each one.
+          </Text>
+          {r.objections!.map((o, i) => (
+            <View key={`${i}-${o.objection}`} style={s.growth} wrap={false}>
+              <Text style={{ fontSize: 12, fontFamily: "Helvetica-Bold", marginBottom: 5 }}>
+                {i + 1}. “{safePdfText(o.objection)}”
+              </Text>
+              <Text style={[s.p, { color: muted }]}>
+                <Text style={{ fontFamily: "Helvetica-Bold", color: ink }}>Why they think it: </Text>
+                {safePdfText(o.whyTheyThinkIt)}
+              </Text>
+              <View style={{ marginTop: 4, padding: 10, borderRadius: 6, backgroundColor: "#f5f9ff", borderWidth: 1, borderColor: "#cfe0f7" }}>
+                <Text style={{ fontSize: 8, color: "#2c5fa8", fontFamily: "Helvetica-Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 3 }}>
+                  Suggested copy to add
+                </Text>
+                <Text style={{ fontSize: 10, color: ink }}>{safePdfText(o.suggestedCopy)}</Text>
+              </View>
+            </View>
+          ))}
+          <Footer host={host} domain={r.domain} />
+        </Page>
+      )}
+
       {/* Growth */}
       <Page size="A4" style={s.page}>
         <Text style={s.watermark} fixed>
           {safePdfText(host)}
         </Text>
-        <Text style={s.eyebrow}>Part 5</Text>
+        <Text style={s.eyebrow}>Part {(r.objections?.length ?? 0) > 0 ? 6 : 5}</Text>
         <Text style={[s.h2, { marginBottom: 18 }]}>Growth plan</Text>
         {r.growth.map((g, i) => (
           <View key={i} style={s.growth} wrap={false}>
@@ -391,7 +423,7 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
         <Text style={s.watermark} fixed>
           {safePdfText(host)}
         </Text>
-        <Text style={s.eyebrow}>Part 6</Text>
+        <Text style={s.eyebrow}>Part {(r.objections?.length ?? 0) > 0 ? 7 : 6}</Text>
         <Text style={s.h2}>Landing page rewrite</Text>
         <Text style={[s.p, { color: muted }]}>Copy you can paste into your hero today. Replace anything in [brackets] with your real numbers.</Text>
         <View style={s.rewriteBox}>

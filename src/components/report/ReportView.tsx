@@ -20,6 +20,7 @@ import {
   Monitor,
   PenLine,
   Rocket,
+  ShieldAlert,
   Smartphone,
   Swords,
   XCircle,
@@ -59,6 +60,7 @@ const NAV = [
   { id: "features", label: "Features", icon: Boxes, paid: true },
   { id: "graveyard", label: "Graveyard", icon: Skull, paid: true },
   { id: "scores", label: "Scores", icon: Gauge, paid: true },
+  { id: "objections", label: "Buyer objections", icon: ShieldAlert, paid: true },
   { id: "growth", label: "Growth plan", icon: Rocket, paid: true },
   { id: "rewrite", label: "Rewrite", icon: PenLine, paid: true },
   { id: "checks", label: "What we checked", icon: ListChecks, paid: false },
@@ -178,11 +180,13 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
     free.teasers.traps > 0 ||
     (full?.graveyard?.length ?? 0) > 0 ||
     (full?.categoryTraps?.length ?? 0) > 0;
+  const hasObjections = free.teasers.objections > 0 || (full?.objections?.length ?? 0) > 0;
   const present: Record<string, boolean> = {
     idea: free.teasers.hasIdea,
     "page-vs-page": !!free.selfSignals && free.competitors.some((c) => c.signals),
     features: free.teasers.gaps > 0 || !!full?.features,
     graveyard: hasGraveyard,
+    objections: hasObjections,
   };
   const nav = NAV.filter((n) => present[n.id] ?? true);
 
@@ -420,6 +424,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                         : free.teasers.traps
                           ? `${free.teasers.traps} category failure traps to avoid`
                           : null,
+                      free.teasers.objections ? `${free.teasers.objections} buyer objections + copy fixes` : null,
                       "full score breakdowns, a growth plan and a rewritten hero",
                     ]
                       .filter(Boolean)
@@ -1020,6 +1025,54 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
               />
             )}
           </section>
+
+          {/* ── Buyer objections ─────────────────── */}
+          {hasObjections && (
+            <section>
+              <SectionHead
+                id="objections"
+                title="Buyer objections"
+                meta={(() => {
+                  const count = full?.objections?.length ?? free.teasers.objections;
+                  return count ? `${count} unanswered` : undefined;
+                })()}
+                locked={!unlocked}
+              />
+              {full?.objections?.length ? (
+                <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+                  {full.objections.map((o, i) => (
+                    <li key={`${i}-${o.objection}`} className="grid gap-4 px-5 py-5 sm:grid-cols-[40px_1fr]">
+                      <span className="font-mono text-[12.5px] text-faint">{String(i + 1).padStart(2, "0")}</span>
+                      <div>
+                        <p className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">“{o.objection}”</p>
+                        <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
+                          <div>
+                            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Why they think it</p>
+                            <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{o.whyTheyThinkIt}</p>
+                          </div>
+                          <div className="rounded-md border border-line bg-[#fafbfc] p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Suggested copy to add</p>
+                              <CopyButton text={o.suggestedCopy} label="Copy" />
+                            </div>
+                            <p className="mt-2 text-[13.5px] leading-relaxed text-ink">{o.suggestedCopy}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <Locked
+                  id={free.id}
+                  price={price}
+                  charge={charge}
+                  title={`${free.teasers.objections} buyer objection${free.teasers.objections === 1 ? "" : "s"} ${free.domain} leaves unanswered`}
+                  detail="The exact doubts stopping visitors from signing up, why your page triggers them, and ready-to-paste copy to neutralize each one."
+                />
+              )}
+            </section>
+          )}
 
           {/* ── Growth plan ──────────────────────── */}
           <section>

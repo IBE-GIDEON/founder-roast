@@ -253,6 +253,36 @@ const SAMPLE_REPORT: Report = {
         "In crowded workflow tools, lowest-friction self-serve beats 'smarter AI' — remove the demo gate before scaling paid acquisition.",
     },
   ],
+  objections: [
+    {
+      objection: "Why pay $39/seat when Fathom gives away unlimited AI call notes for free?",
+      whyTheyThinkIt:
+        "Your hero pitches generic productivity instead of CRM writeback, so buyers benchmark you against free meeting notetakers rather than pipeline tools.",
+      suggestedCopy:
+        "Free notetakers dump text into another inbox. RelayNote maps every discovery call straight into your custom HubSpot and Salesforce MEDDIC fields in 9 seconds — saving reps [4+ hrs/week] of Friday CRM admin.",
+    },
+    {
+      objection: "Will InfoSec and Legal block a bot recording our confidential prospect calls?",
+      whyTheyThinkIt:
+        "The homepage has zero mention of SOC 2, GDPR, encryption, or data-training rules, even though mid-market sales calls contain NDAs and pricing terms.",
+      suggestedCopy:
+        "Built for strict security reviews: AES-256 encrypted, one-click prospect opt-out, configurable retention windows, and your call audio is never used to train external AI models.",
+    },
+    {
+      objection: "Will auto-updating HubSpot overwrite carefully curated fields or mess up our pipeline?",
+      whyTheyThinkIt:
+        "Auto-writing directly to Salesforce and HubSpot sounds risky for RevOps teams without an approval mode or field-level audit trail.",
+      suggestedCopy:
+        "You control every field. Choose one-click rep approval or rules-based auto-sync, with every HubSpot update linked directly to the exact timestamped buyer quote.",
+    },
+    {
+      objection: "Why do I have to sit through a 30-minute sales demo just to see what a note looks like?",
+      whyTheyThinkIt:
+        "Every CTA on the page says 'Book a demo' and no interactive sample output or self-serve trial is visible anywhere.",
+      suggestedCopy:
+        "Run your next 3 sales calls free in under 2 minutes — no credit card and no sales call required. Need 20+ seats or custom Salesforce objects? Book a 15-minute RevOps walkthrough.",
+    },
+  ],
   growth: [
     {
       title: "Reposition from 'AI notes' to 'self-updating CRM'",
