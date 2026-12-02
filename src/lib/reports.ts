@@ -279,6 +279,11 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
       favicon: h.favicon,
       xHandle: h.xHandle,
       pagesCrawled: [h.url, ...crawl.extraPages.map((p) => p.url), ...comps.map((c) => `https://${c.domain}/`)],
+      ...(h.h1[0] || h.ogTitle || h.title ? { heroH1: (h.h1[0] || h.ogTitle || h.title).slice(0, 180) } : {}),
+      ...(h.firstParagraph || h.metaDescription || h.ogDescription
+        ? { heroSubheadline: (h.firstParagraph || h.metaDescription || h.ogDescription).slice(0, 280) }
+        : {}),
+      ...(h.ctas[0] ? { primaryCta: h.ctas[0].slice(0, 60) } : {}),
     },
   };
 

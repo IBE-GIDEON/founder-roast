@@ -323,6 +323,9 @@ const SAMPLE_REPORT: Report = {
   site: {
     title: "RelayNote — The future of productivity for modern teams",
     description: "AI-powered meeting notes and workflow automation for fast-moving teams.",
+    heroH1: "The future of productivity for modern teams",
+    heroSubheadline: "AI-powered meeting notes and workflow automation built for modern revenue teams.",
+    primaryCta: "Book a demo",
     favicon: null,
     xHandle: null,
     pagesCrawled: [

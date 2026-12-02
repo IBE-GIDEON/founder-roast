@@ -144,6 +144,9 @@ export interface SiteSummary {
   favicon: string | null;
   xHandle: string | null;
   pagesCrawled: string[];
+  heroH1?: string;
+  heroSubheadline?: string;
+  primaryCta?: string;
 }
 
 /** Captured above-the-fold hero screenshots (desktop 1440x900 & mobile 390x844). */

@@ -243,6 +243,7 @@ export interface PageData {
   h1: string[];
   h2: string[];
   h3: string[];
+  firstParagraph?: string;
   ctas: string[];
   navLinks: string[];
   bodyText: string;
@@ -464,6 +465,13 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
     12,
   );
   const navLinks = textOf("nav a, header a", 14, 40);
+  const firstParagraph =
+    $("p")
+      .filter((_, el) => !$(el).closest("nav, footer").length)
+      .map((_, el) => clean($(el).text()))
+      .get()
+      .find((t) => t.length >= 25 && t.length <= 320 && !/\bcookies?\b.*\b(accept|consent|experience|privacy)\b/i.test(t))
+      ?.slice(0, 260) || "";
 
   const bodyText = clean($("body").text());
   const footerText = clean($("footer").text()).toLowerCase();
@@ -491,6 +499,7 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
     h1: textOf("h1", 4),
     h2: textOf("h2", 14),
     h3: textOf("h3", 16, 120),
+    ...(firstParagraph ? { firstParagraph } : {}),
     ctas,
     navLinks,
     bodyText: bodyText.slice(0, 9000),

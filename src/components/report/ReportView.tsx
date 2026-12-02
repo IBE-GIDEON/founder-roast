@@ -28,6 +28,7 @@ import { Logo } from "@/components/Brand";
 import { ScoreRing } from "@/components/ScoreRing";
 import { scoreColor } from "@/lib/site";
 import { SCORE_KEYS, SCORE_META, type FreeReport, type Report } from "@/lib/types";
+import { RewriteCard } from "./RewriteCard";
 import { CopyButton, ShareBar } from "./ShareBar";
 import { UnlockButton } from "./UnlockButton";
 
@@ -1060,55 +1061,34 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
 
           {/* ── Rewrite ──────────────────────────── */}
           <section>
-            <SectionHead id="rewrite" title="Landing page rewrite" meta={full ? undefined : "Hero, CTAs, value props"} locked={!unlocked} />
+            <SectionHead
+              id="rewrite"
+              title="Landing page rewrite"
+              meta={full ? "Before / After · Ready for Cursor, Claude & v0" : "Hero, CTAs, value props & AI fix prompt"}
+              locked={!unlocked}
+            />
             {full ? (
-              <div className="overflow-hidden rounded-lg border border-line bg-white">
-                <div className="flex items-center justify-between gap-3 border-b border-line bg-[#fafbfc] px-4 py-2.5">
-                  <div className="flex gap-1.5" aria-hidden="true">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#e4e7ec]" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#e4e7ec]" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#e4e7ec]" />
-                  </div>
-                  <span className="truncate font-mono text-[11.5px] text-faint">{free.domain} · proposed hero</span>
-                  <CopyButton
-                    label="Copy rewrite"
-                    text={[
-                      full.rewrite.headline,
-                      full.rewrite.subheadline,
-                      `Primary CTA: ${full.rewrite.primaryCta}`,
-                      `Secondary CTA: ${full.rewrite.secondaryCta}`,
-                      full.rewrite.proofLine,
-                      ...full.rewrite.valueProps.map((v) => `${v.title}: ${v.body}`),
-                      full.rewrite.closingLine,
-                    ].join("\n\n")}
-                  />
-                </div>
-                <div className="px-6 py-12 text-center sm:px-12">
-                  <p className="mx-auto max-w-[640px] text-[28px] font-semibold leading-[1.1] tracking-display text-ink sm:text-[38px]">{full.rewrite.headline}</p>
-                  <p className="mx-auto mt-4 max-w-[540px] text-[15px] leading-relaxed text-muted">{full.rewrite.subheadline}</p>
-                  <div className="mt-6 flex flex-wrap justify-center gap-2">
-                    <span className="rounded-md bg-ink px-4 py-2 text-[13.5px] font-medium text-white">{full.rewrite.primaryCta}</span>
-                    <span className="rounded-md border border-line px-4 py-2 text-[13.5px] font-medium text-ink">{full.rewrite.secondaryCta}</span>
-                  </div>
-                  <p className="mt-4 text-[12.5px] text-faint">{full.rewrite.proofLine}</p>
-                </div>
-                <div className="grid border-t border-line sm:grid-cols-3">
-                  {full.rewrite.valueProps.map((v, i) => (
-                    <div key={`${i}-${v.title}`} className={`p-5 ${i ? "border-t border-line sm:border-l sm:border-t-0" : ""}`}>
-                      <p className="text-[14px] font-semibold text-ink">{v.title}</p>
-                      <p className="mt-1 text-[13px] leading-relaxed text-muted">{v.body}</p>
-                    </div>
-                  ))}
-                </div>
-                <p className="border-t border-line bg-[#fafbfc] px-6 py-4 text-center text-[14px] font-medium text-ink">{full.rewrite.closingLine}</p>
-              </div>
+              <RewriteCard
+                domain={full.domain}
+                company={full.company}
+                category={full.category}
+                original={{
+                  h1: full.site.heroH1 || full.site.title || "",
+                  subheadline: full.site.heroSubheadline || full.site.description || "",
+                  primaryCta: full.site.primaryCta || full.selfSignals?.primaryCta || "",
+                }}
+                rewrite={full.rewrite}
+                blindSpots={full.blindSpots}
+                scores={full.scores}
+                visualAudit={full.visualAudit}
+              />
             ) : (
               <Locked
                 id={free.id}
                 price={price}
                 charge={charge}
                 title={`Copy-paste hero rewrite for ${free.domain}`}
-                detail="New headline, subheadline, primary & secondary CTAs, 3 value props, proof line, and closing CTA."
+                detail="Before/After hero comparison, new CTAs, 3 value props, proof line, and a Cursor / Claude / v0 AI Fix Prompt."
               />
             )}
           </section>
