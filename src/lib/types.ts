@@ -156,6 +156,23 @@ export interface SiteSummary {
   primaryCta?: string;
 }
 
+/** Compact snapshot of the site at initial roast time, used for before-vs-after Fix Checks. */
+export interface BaselineSnapshot {
+  h1: string[];
+  metaDescription: string;
+  ctas: string[];
+  prices: string[];
+  testimonialSignals: number;
+  logoImages: number;
+  hasPrivacy: boolean;
+  hasTerms: boolean;
+  hasContact: boolean;
+  ogImage: boolean;
+  viewport: boolean;
+  imagesMissingAlt: number;
+  bytes: number;
+}
+
 /** Captured above-the-fold hero screenshots (desktop 1440x900 & mobile 390x844). */
 export interface Screenshots {
   desktopUrl?: string;
@@ -200,6 +217,7 @@ export interface Report {
   objections?: BuyerObjection[];
   screenshots?: Screenshots;
   visualAudit?: VisualAudit | null;
+  baseline?: BaselineSnapshot;
 }
 
 export interface ScoreHook {
