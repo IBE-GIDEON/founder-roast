@@ -30,6 +30,7 @@ import { ScoreRing } from "@/components/ScoreRing";
 import { scoreColor } from "@/lib/site";
 import { SCORE_KEYS, SCORE_META, type FreeReport, type Report } from "@/lib/types";
 import { EmailCapture } from "./EmailCapture";
+import { RestoreAccess } from "./RestoreAccess";
 import { RewriteCard } from "./RewriteCard";
 import { CopyButton, ShareBar } from "./ShareBar";
 import { UnlockButton } from "./UnlockButton";
@@ -436,14 +437,20 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 </div>
                 <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                   <UnlockButton id={free.id} price={price} charge={charge} variant="light" />
-                  <a
-                    href="/r/sample"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[12px] text-white/60 underline-offset-4 transition-colors hover:text-white hover:underline"
-                  >
-                    See a sample full report
-                  </a>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <a
+                      href="/r/sample"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[12px] text-white/60 underline-offset-4 transition-colors hover:text-white hover:underline"
+                    >
+                      See a sample full report
+                    </a>
+                    <span className="text-[11px] text-white/30" aria-hidden="true">
+                      ·
+                    </span>
+                    <RestoreAccess reportId={free.id} domain={free.domain} />
+                  </div>
                 </div>
               </div>
             )}

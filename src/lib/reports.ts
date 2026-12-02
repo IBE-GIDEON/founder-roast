@@ -341,11 +341,28 @@ export interface Purchase {
   createdAt: string;
 }
 
-/** Records a purchase atomically once. Returns true only the first time a session is seen. */
+const TEN_YEARS = 60 * 60 * 24 * 3650;
+
+export const buyerKey = (reportId: string, email: string) => `buyer:${reportId}:${email.trim().toLowerCase()}`;
+
+export async function recordBuyerAccess(reportId: string, email: string | null | undefined): Promise<void> {
+  const clean = (email || "").trim().toLowerCase();
+  if (!clean || !isValidId(reportId)) return;
+  await store().set(buyerKey(reportId, clean), "1", TEN_YEARS);
+}
+
+export async function hasBuyerAccess(reportId: string, email: string): Promise<boolean> {
+  const clean = email.trim().toLowerCase();
+  if (!clean || !isValidId(reportId)) return false;
+  return (await store().get(buyerKey(reportId, clean))) === "1";
+}
+
+/** Records a purchase atomically once and indexes buyer access for 10 years. Returns true only the first time a session is seen. */
 export async function recordPurchase(p: Purchase): Promise<boolean> {
+  if (p.email) await recordBuyerAccess(p.reportId, p.email);
   const key = `purchase:${p.sessionId}`;
-  const first = await store().setNX(key, JSON.stringify(p), 60 * 60 * 24 * 3650);
+  const first = await store().setNX(key, JSON.stringify(p), TEN_YEARS);
   if (!first) return false;
-  await store().incr("stats:purchases", 60 * 60 * 24 * 3650);
+  await store().incr("stats:purchases", TEN_YEARS);
   return true;
 }
