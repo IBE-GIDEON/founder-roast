@@ -15,7 +15,7 @@ const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
  * One roast per site. Coming back returns the original roast instead of generating fresh findings;
  * changes are verified with a paid fix check against the original findings, never re-roasted from scratch.
  */
-const CACHE_TTL = 60 * 60 * 24 * 180;
+export const CACHE_TTL = 60 * 60 * 24 * 365;
 const DEMO_CACHE_TTL = 60 * 10;
 
 const inflight = new Map<string, Promise<Report>>();
@@ -65,11 +65,23 @@ type Emit = (e: RoastEvent) => void;
 const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 const q = (s: string, n = 90) => `“${s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s}”`;
 
+/** Refreshes a report's domain cache key TTL to a full 365 days (called on purchase & Fix Check completion). */
+export async function refreshReportCache(report: Report): Promise<void> {
+  if (report.mode === "demo") return;
+  try {
+    await store().set(`cache:${cacheKeyFor(new URL(report.url))}`, report.id, CACHE_TTL);
+  } catch {}
+}
+
 /** Replays a stored roast's trace so returning visitors see the same checks, not new findings. */
-export function replay(report: Report, emit: Emit, upToDateSince?: string) {
+export function replay(report: Report, emit: Emit, upToDateSince?: string, subpathNotice?: string) {
   const when = new Date(report.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   emit({ t: "meta", domain: report.domain, cached: true });
-  emit({ t: "step", text: `${report.domain} was already roasted on ${when}`, level: "info", detail: "Loading that roast. Fixed things since? Run a fix check from the report." });
+  if (subpathNotice) {
+    emit({ t: "step", text: `${report.domain} already has an active roast from ${when}`, level: "info", detail: subpathNotice });
+  } else {
+    emit({ t: "step", text: `${report.domain} was already roasted on ${when}`, level: "info", detail: "Loading that roast. Fixed things since? Run a fix check from the report." });
+  }
   for (const line of report.trace) emit({ t: "step", ...line });
   for (const c of report.competitors) emit({ t: "competitor", domain: c.domain, name: c.name, logo: c.logo, status: "read", headline: c.headline });
   if (upToDateSince) {
@@ -357,9 +369,19 @@ export async function hasBuyerAccess(reportId: string, email: string): Promise<b
   return (await store().get(buyerKey(reportId, clean))) === "1";
 }
 
-/** Records a purchase atomically once and indexes buyer access for 10 years. Returns true only the first time a session is seen. */
+export async function isReportPaid(reportId: string): Promise<boolean> {
+  if (!isValidId(reportId)) return false;
+  return (await store().get(`paid:${reportId}`)) === "1";
+}
+
+/** Records a purchase atomically once, marks the report paid, indexes buyer access for 10 years, and refreshes its cache TTL. */
 export async function recordPurchase(p: Purchase): Promise<boolean> {
   if (p.email) await recordBuyerAccess(p.reportId, p.email);
+  if (isValidId(p.reportId)) {
+    await store().set(`paid:${p.reportId}`, "1", TEN_YEARS);
+    const report = await getReport(p.reportId);
+    if (report) await refreshReportCache(report);
+  }
   const key = `purchase:${p.sessionId}`;
   const first = await store().setNX(key, JSON.stringify(p), TEN_YEARS);
   if (!first) return false;

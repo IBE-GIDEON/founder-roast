@@ -4,7 +4,7 @@ import { accessKeyFor } from "./access";
 import { overallFrom, pageDump, signalLines } from "./analyze";
 import { CrawlError, crawlSite, type CrawlResult } from "./crawl";
 import { aiEnabled, AnalyzeError, groqJSON } from "./groq";
-import { getReport, newId, type RoastEvent } from "./reports";
+import { getReport, newId, refreshReportCache, type RoastEvent } from "./reports";
 import { CHARGES_IN_USD, IS_PROD, RECHECK_REFUND_USD_CENTS, withUsd } from "./site";
 import { getJSON, setJSON, store } from "./store";
 import { refundTransaction } from "./paystack";
@@ -718,6 +718,7 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
     const list = await listRechecks(report.id);
     list.push({ id: rc.id, createdAt: rc.createdAt, overall: rc.after.overall, allClear, fixed, total: items.length });
     await setJSON(`rechecks:${report.id}`, list);
+    await refreshReportCache(report);
 
     emit({ t: "done", id: report.id, overall: rc.after.overall, href: `/r/${report.id}/check/${rc.id}?k=${checkKey}` });
   } catch (e) {

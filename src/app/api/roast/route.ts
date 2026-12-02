@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { AnalyzeError } from "@/lib/analyze";
-import { CrawlError, normalizeUrl } from "@/lib/crawl";
+import { cacheKeyFor, CrawlError, normalizeUrl } from "@/lib/crawl";
 import { isAdminRequest, rateLimit } from "@/lib/rate-limit";
 import { upToDate } from "@/lib/recheck";
-import { findCachedReport, replay, runOrJoinReport, type RoastEvent } from "@/lib/reports";
+import { findCachedReport, isReportPaid, replay, runOrJoinReport, type RoastEvent } from "@/lib/reports";
 import type { Report } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -50,7 +50,42 @@ export async function POST(req: Request) {
     return NextResponse.json({ error }, { status });
   }
 
-  const cached = fresh ? null : await findCachedReport(url).catch(() => null);
+  let cached = fresh ? null : await findCachedReport(url).catch(() => null);
+  let matchedRoot = false;
+  let subpathNotice: string | undefined;
+  let passed: Awaited<ReturnType<typeof upToDate>> = null;
+
+  if (cached) {
+    passed = await upToDate(cached.id).catch(() => null);
+  } else if (!fresh) {
+    // Subpath miss (e.g. site.com/something): check if the root domain already has a paid or up-to-date report.
+    const rootUrl = new URL(`${url.protocol}//${url.hostname}/`);
+    if (cacheKeyFor(url) !== cacheKeyFor(rootUrl)) {
+      const rootCached = await findCachedReport(rootUrl).catch(() => null);
+      if (rootCached) {
+        const [rootPassed, rootPaid] = await Promise.all([
+          upToDate(rootCached.id).catch(() => null),
+          isReportPaid(rootCached.id).catch(() => false),
+        ]);
+        if (rootPassed || rootPaid) {
+          cached = rootCached;
+          passed = rootPassed;
+          matchedRoot = true;
+          const reqPath = url.pathname.replace(/\/+$/, "") || "/";
+          if (rootPassed) {
+            const passedDate = new Date(rootPassed.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            });
+            subpathNotice = `${rootCached.domain} already passed its fix check on ${passedDate}. Opening that existing report instead of creating a conflicting roast for ${reqPath}.`;
+          } else {
+            subpathNotice = `${rootCached.domain} already has a paid full report. Opening that existing report instead of creating a conflicting roast for ${reqPath} — use your private link or run a fix check from it.`;
+          }
+        }
+      }
+    }
+  }
 
   if (!cached) {
     const rawLimit = Number(process.env.RATE_LIMIT_PER_HOUR);
@@ -70,14 +105,16 @@ export async function POST(req: Request) {
   if (wantsJson) {
     try {
       const report = cached ?? (await runOrJoinReport(url, undefined, fresh)).report;
-      return NextResponse.json(summary(report, !!cached));
+      return NextResponse.json({
+        ...summary(report, !!cached),
+        ...(matchedRoot ? { matchedRoot: true, notice: subpathNotice } : {}),
+      });
     } catch (e) {
       const { error, status } = errorMessage(e);
       return NextResponse.json({ error }, { status });
     }
   }
 
-  const passed = cached ? await upToDate(cached.id).catch(() => null) : null;
   const passedOn = passed ? new Date(passed.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : undefined;
 
   const encoder = new TextEncoder();
@@ -89,7 +126,7 @@ export async function POST(req: Request) {
         } catch {}
       };
       try {
-        if (cached) replay(cached, emit, passedOn);
+        if (cached) replay(cached, emit, passedOn, subpathNotice);
         else await runOrJoinReport(url, emit, fresh);
       } catch (e) {
         emit({ t: "error", error: errorMessage(e).error });

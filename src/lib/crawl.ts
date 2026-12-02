@@ -39,11 +39,21 @@ export function normalizeUrl(input: string): URL {
   return url;
 }
 
-/** Key used to cache roasts per site: host + path, without www / trailing slash / query. */
+const TRIVIAL_INDEX_RE = /^\/(?:index\.(?:html?|php)|home)$/i;
+
+/**
+ * Key used to cache roasts per site: normalized host + path without www, trailing slash,
+ * query string, fragment, or trivial index paths (/, /index.html, /index.php, /home).
+ */
 export function cacheKeyFor(url: URL): string {
-  const host = url.hostname.replace(/^www\./, "");
-  const p = url.pathname.replace(/\/+$/, "");
-  return (host + p).toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  let p = url.pathname
+    .replace(/\/{2,}/g, "/")
+    .replace(/\/+$/, "")
+    .replace(/\/index\.(?:html?|php)$/i, "")
+    .toLowerCase();
+  if (!p || p === "/" || TRIVIAL_INDEX_RE.test(p)) p = "";
+  return host + p;
 }
 
 // ── SSRF guard ───────────────────────────────────────────────────────
