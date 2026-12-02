@@ -116,6 +116,13 @@ export interface FailedStartup {
   lesson: string;
 }
 
+/** Paid fallback when no confirmed dead startups exist: concrete failure patterns in this category. */
+export interface CategoryTrap {
+  pattern: string;
+  whyItKills: string;
+  howToAvoid: string;
+}
+
 /** The "how did I miss that?" findings. Free view shows the first one in full; the rest are paid. */
 export interface BlindSpot {
   title: string;
@@ -158,6 +165,7 @@ export interface Report {
   idea?: IdeaRoast | null;
   features?: FeatureMap | null;
   graveyard?: FailedStartup[];
+  categoryTraps?: CategoryTrap[];
 }
 
 export interface ScoreHook {
@@ -198,7 +206,7 @@ export type FreeReport = Pick<
   firstComparison: CompetitorInsight | null;
   ideaPreview: { verdict: string; hardQuestion: string } | null;
   /** Counts only, so the free view can say what's inside without giving it away. */
-  teasers: { hasIdea: boolean; gaps: number; graveyard: number };
+  teasers: { hasIdea: boolean; gaps: number; graveyard: number; traps: number };
 };
 
 function fallbackHook(summary: string): string {
@@ -260,7 +268,12 @@ export function toFreeReport(r: Report): FreeReport {
         }
       : null,
     ideaPreview: r.idea ? { verdict: r.idea.verdict, hardQuestion: r.idea.hardQuestion } : null,
-    teasers: { hasIdea: !!r.idea, gaps: r.features?.gaps.length ?? 0, graveyard: r.graveyard?.length ?? 0 },
+    teasers: {
+      hasIdea: !!r.idea,
+      gaps: r.features?.gaps.length ?? 0,
+      graveyard: r.graveyard?.length ?? 0,
+      traps: r.categoryTraps?.length ?? 0,
+    },
   };
 }
 

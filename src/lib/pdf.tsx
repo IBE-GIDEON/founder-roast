@@ -200,7 +200,7 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
       </Page>
 
       {/* The business: idea, features, graveyard */}
-      {(r.idea || r.features || (r.graveyard?.length ?? 0) > 0) && (
+      {(r.idea || r.features || (r.graveyard?.length ?? 0) > 0 || (r.categoryTraps?.length ?? 0) > 0) && (
         <Page size="A4" style={s.page}>
           <Text style={s.watermark} fixed>
             {safePdfText(host)}
@@ -259,7 +259,7 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
               ))}
             </View>
           )}
-          {(r.graveyard?.length ?? 0) > 0 && (
+          {(r.graveyard?.length ?? 0) > 0 ? (
             <View>
               <Text style={{ fontSize: 13, fontFamily: "Helvetica-Bold", marginTop: 6, marginBottom: 8 }}>The graveyard</Text>
               {r.graveyard!.map((g, i) => (
@@ -274,7 +274,18 @@ function ReportPdf({ r, host }: { r: Report; host: string }) {
               ))}
               <Text style={{ fontSize: 8.5, color: muted }}>Based on public reporting about these companies.</Text>
             </View>
-          )}
+          ) : (r.categoryTraps?.length ?? 0) > 0 ? (
+            <View>
+              <Text style={{ fontSize: 13, fontFamily: "Helvetica-Bold", marginTop: 6, marginBottom: 8 }}>Category failure traps</Text>
+              {r.categoryTraps!.map((t, i) => (
+                <View key={`${i}-${t.pattern}`} style={s.growth} wrap={false}>
+                  <Text style={{ fontSize: 12, fontFamily: "Helvetica-Bold" }}>{safePdfText(t.pattern)}</Text>
+                  <Text style={s.p}>Why it kills startups here: {safePdfText(t.whyItKills)}</Text>
+                  <Text style={s.p}>How to avoid it: {safePdfText(t.howToAvoid)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
           <Footer host={host} domain={r.domain} />
         </Page>
       )}

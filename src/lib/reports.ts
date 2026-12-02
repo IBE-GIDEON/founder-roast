@@ -191,8 +191,12 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   const [analysis, strategy] = await Promise.all([analyze(crawl, comps, market), strategize(crawl, comps, market)]);
   step(
     "Graveyard checked",
-    strategy.graveyard.length ? "ok" : "info",
-    (strategy.graveyard.length ? `${strategy.graveyard.length} confirmed shutdowns to learn from` : "No confirmed shutdowns in this exact space") +
+    strategy.graveyard.length || strategy.categoryTraps.length ? "ok" : "info",
+    (strategy.graveyard.length
+      ? `${strategy.graveyard.length} confirmed shutdowns to learn from`
+      : strategy.categoryTraps.length
+        ? `${strategy.categoryTraps.length} category failure traps identified`
+        : "No confirmed shutdowns in this exact space") +
       (strategy.graveyardDropped ? ` · ${strategy.graveyardDropped} skipped because they're still running` : ""),
   );
   step("Writing your landing page rewrite", "ok");
@@ -211,6 +215,7 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     idea: strategy.idea,
     features: strategy.features,
     graveyard: strategy.graveyard,
+    categoryTraps: strategy.categoryTraps,
     site: {
       title: h.title,
       description: h.metaDescription || h.ogDescription,

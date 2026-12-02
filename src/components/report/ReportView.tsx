@@ -149,11 +149,16 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
             ? `${free.blindSpotCount} blind spots found on ${free.domain}.`
             : `Your full report on ${free.domain} is ready.`;
   // Only list sections that exist for this report.
+  const hasGraveyard =
+    free.teasers.graveyard > 0 ||
+    free.teasers.traps > 0 ||
+    (full?.graveyard?.length ?? 0) > 0 ||
+    (full?.categoryTraps?.length ?? 0) > 0;
   const present: Record<string, boolean> = {
     idea: free.teasers.hasIdea,
     "page-vs-page": !!free.selfSignals && free.competitors.some((c) => c.signals),
     features: free.teasers.gaps > 0 || !!full?.features,
-    graveyard: free.teasers.graveyard > 0,
+    graveyard: hasGraveyard,
   };
   const nav = NAV.filter((n) => present[n.id] ?? true);
 
@@ -304,7 +309,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                       free.teasers.hasIdea ? "An idea roast" : null,
                       compNames.length ? `teardown vs ${compNames.join(", ")}` : null,
                       free.teasers.gaps ? `${free.teasers.gaps} feature gaps` : null,
-                      free.teasers.graveyard ? `${free.teasers.graveyard} failed startups to learn from` : null,
+                      free.teasers.graveyard
+                        ? `${free.teasers.graveyard} failed startups to learn from`
+                        : free.teasers.traps
+                          ? `${free.teasers.traps} category failure traps to avoid`
+                          : null,
                       "full score breakdowns, a growth plan and a rewritten hero",
                     ]
                       .filter(Boolean)
@@ -666,9 +675,17 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
           )}
 
           {/* ── Graveyard ────────────────────────── */}
-          {(free.teasers.graveyard > 0 || (full?.graveyard?.length ?? 0) > 0) && (
+          {hasGraveyard && (
             <section>
-              <SectionHead id="graveyard" title="Graveyard" meta={`${free.teasers.graveyard} startups that didn't make it`} locked={!unlocked} />
+              {(() => {
+                const deadCount = full ? full.graveyard?.length ?? 0 : free.teasers.graveyard;
+                const trapCount = full ? full.categoryTraps?.length ?? 0 : free.teasers.traps;
+                const meta =
+                  deadCount > 0
+                    ? `${deadCount} startup${deadCount === 1 ? "" : "s"} that didn't make it`
+                    : `${trapCount} category failure trap${trapCount === 1 ? "" : "s"}`;
+                return <SectionHead id="graveyard" title="Graveyard" meta={meta} locked={!unlocked} />;
+              })()}
               {full?.graveyard?.length ? (
                 <>
                   <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
@@ -694,13 +711,44 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   </ol>
                   <p className="mt-2 text-[12px] text-faint">Based on public reporting about these companies. Verify before citing.</p>
                 </>
-              ) : (
+              ) : full?.categoryTraps?.length ? (
+                <>
+                  <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+                    {full.categoryTraps.map((t, i) => (
+                      <li key={`${i}-${t.pattern}`} className="px-5 py-4">
+                        <p className="text-[14.5px] font-semibold text-ink">{t.pattern}</p>
+                        <dl className="mt-3 grid gap-4 md:grid-cols-2">
+                          <div>
+                            <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Why it kills startups here</dt>
+                            <dd className="mt-1 text-[13px] leading-relaxed text-ink-2">{t.whyItKills}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">How to avoid it</dt>
+                            <dd className="mt-1 text-[13px] leading-relaxed text-ink-2">{t.howToAvoid}</dd>
+                          </div>
+                        </dl>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-2 text-[12px] text-faint">
+                    No confirmed named shutdowns matched this exact niche; these are the recurring traps that kill startups in {free.category || "this space"}.
+                  </p>
+                </>
+              ) : free.teasers.graveyard > 0 ? (
                 <Locked
                   id={free.id}
                   price={price}
                   charge={charge}
                   title={`${free.teasers.graveyard} failed startup${free.teasers.graveyard === 1 ? "" : "s"} in ${free.category || "your space"}`}
                   detail="What they built, why they shut down, and the mistake not to repeat."
+                />
+              ) : (
+                <Locked
+                  id={free.id}
+                  price={price}
+                  charge={charge}
+                  title={`${free.teasers.traps} category failure trap${free.teasers.traps === 1 ? "" : "s"} in ${free.category || "your space"}`}
+                  detail="The recurring mistakes that kill startups in this space and how to avoid them."
                 />
               )}
             </section>
