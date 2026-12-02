@@ -317,7 +317,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
 
           {/* ── Blind spots ──────────────────────── */}
           <section>
-            <SectionHead id="blind-spots" title="Blind spots" meta={free.blindSpotCount ? `${free.blindSpotCount} found` : undefined} locked={!unlocked} />
+            <SectionHead id="blind-spots" title="Blind spots" meta={free.blindSpotCount ? `${free.blindSpotCount} found` : undefined} locked={!unlocked && free.blindSpotCount > 1} />
             {full && full.blindSpots.length ? (
               <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
                 {full.blindSpots.map((b, i) => (
@@ -339,20 +339,40 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   </li>
                 ))}
               </ol>
-            ) : !unlocked && free.blindSpotTeaser ? (
+            ) : !unlocked && free.firstBlindSpot ? (
               <div className="overflow-hidden rounded-lg border border-line bg-white">
                 <div className="grid gap-4 px-5 py-5 sm:grid-cols-[40px_1fr]">
                   <span className="font-mono text-[12.5px] text-faint">01</span>
                   <div>
-                    <p className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{free.blindSpotTeaser}</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted">
-                      <Lock size={12} aria-hidden="true" /> Evidence and fix are in the full report.
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{free.firstBlindSpot.title}</p>
+                      <span className="rounded bg-[#ecfdf3] px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-[#067647] ring-1 ring-inset ring-[#abefc6]">
+                        Free preview
+                      </span>
+                    </div>
+                    <div className="mt-3 grid gap-4 md:grid-cols-2">
+                      <div>
+                        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Evidence</p>
+                        <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{free.firstBlindSpot.evidence}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Fix</p>
+                        <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">{free.firstBlindSpot.fix}</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div className="border-t border-line">
-                  <Locked id={free.id} price={price} charge={charge} rows={Math.max(1, free.blindSpotCount - 1)} label={`${Math.max(1, free.blindSpotCount - 1)} more blind spots`} />
-                </div>
+                {free.blindSpotCount > 1 && (
+                  <div className="border-t border-line">
+                    <Locked
+                      id={free.id}
+                      price={price}
+                      charge={charge}
+                      rows={free.blindSpotCount - 1}
+                      label={`${free.blindSpotCount - 1} more blind spot${free.blindSpotCount - 1 === 1 ? "" : "s"}`}
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <p className="text-[13.5px] text-muted">No blind spots recorded for this roast.</p>

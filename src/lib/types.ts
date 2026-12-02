@@ -116,7 +116,7 @@ export interface FailedStartup {
   lesson: string;
 }
 
-/** Paid: the "how did I miss that?" findings. Free view shows only the first title. */
+/** The "how did I miss that?" findings. Free view shows the first one in full; the rest are paid. */
 export interface BlindSpot {
   title: string;
   evidence: string;
@@ -193,7 +193,7 @@ export type FreeReport = Pick<
   | "selfSignals"
 > & {
   freeScores: FreeScores;
-  blindSpotTeaser: string | null;
+  firstBlindSpot: BlindSpot | null;
   blindSpotCount: number;
   /** Counts only, so the free view can say what's inside without giving it away. */
   teasers: { hasIdea: boolean; gaps: number; graveyard: number };
@@ -240,7 +240,9 @@ export function toFreeReport(r: Report): FreeReport {
       positioning: toScoreHook(r.scores.positioning),
       revenue: toScoreHook(r.scores.revenue),
     },
-    blindSpotTeaser: r.blindSpots?.[0]?.title ?? null,
+    firstBlindSpot: r.blindSpots?.[0]
+      ? { title: r.blindSpots[0].title, evidence: r.blindSpots[0].evidence, fix: r.blindSpots[0].fix }
+      : null,
     blindSpotCount: r.blindSpots?.length ?? 0,
     teasers: { hasIdea: !!r.idea, gaps: r.features?.gaps.length ?? 0, graveyard: r.graveyard?.length ?? 0 },
   };
