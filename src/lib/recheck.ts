@@ -93,8 +93,10 @@ export async function upToDate(reportId: string): Promise<RecheckSummary | null>
 
 // ── items to verify ──────────────────────────────────────────────────
 
-function itemsFrom(r: Report): Omit<CheckItem, "status" | "evidence">[] {
-  const items: Omit<CheckItem, "status" | "evidence">[] = [];
+export type PendingItem = Omit<CheckItem, "status" | "evidence">;
+
+function itemsFrom(r: Report): PendingItem[] {
+  const items: PendingItem[] = [];
   r.blindSpots.forEach((b, i) => items.push({ id: `b${i + 1}`, group: "Blind spot", scoreKey: null, text: b.title }));
   for (const k of SCORE_KEYS) {
     r.scores[k].issues.forEach((t, i) => items.push({ id: `${k[0]}${i + 1}`, group: SCORE_META[k].label, scoreKey: k, text: t }));
@@ -161,7 +163,7 @@ export function beforeSnapshotBlock(r: Report): string {
 export function buildVerifyUserPrompt(
   r: Report,
   crawl: CrawlResult,
-  items: Omit<CheckItem, "status" | "evidence">[],
+  items: PendingItem[],
 ): string {
   const fixFor = (id: string) => {
     if (id.startsWith("b")) return r.blindSpots[Number(id.slice(1)) - 1]?.fix || "";
@@ -187,29 +189,282 @@ export function buildVerifyUserPrompt(
   ].join("\n");
 }
 
-async function verifyWithAI(r: Report, crawl: CrawlResult, items: Omit<CheckItem, "status" | "evidence">[]) {
-  const user = buildVerifyUserPrompt(r, crawl, items);
-  const raw = await groqJSON<{ items?: { id?: string; status?: string; evidence?: string }[] }>(VERIFY_SYSTEM, user, {
-    temperature: 0.1,
-    effort: "medium",
-    maxTokens: 5000,
-    timeoutMs: 60_000,
+const normCopy = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normSpace = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+const MISSING_CLAIM_RE = /\b(no|missing|without|lacks?|zero|isn't|aren't|never|couldn't find|absent|hidden|not found|omit|omits|none)\b/i;
+const QUOTE_SUGGESTION_PREFIX_RE = /\b(no|missing|without|lacks?|zero|add|use|e\.g\.|like|such as|try|change to|replace with|or)\s*[:(]?\s*$/i;
+
+function buildCurrentHaystack(crawl: CrawlResult): string {
+  const h = crawl.home;
+  return normSpace(
+    [
+      h.title,
+      h.metaDescription,
+      h.ogTitle,
+      h.ogDescription,
+      ...h.h1,
+      ...h.h2,
+      ...h.h3,
+      ...h.ctas,
+      ...h.navLinks,
+      crawl.renderedText || h.bodyText,
+      ...crawl.extraPages.map((p) => `${p.h1.join(" ")} ${p.text}`),
+    ].join(" "),
+  );
+}
+
+/**
+ * Extracts quoted strings from an issue that refer to actual copy from the old page,
+ * skipping quotes describing missing copy (e.g. "No 'used by' strip") or competitor quotes.
+ */
+export function extractOldPageQuotes(r: Report, text: string): string[] {
+  const compNames = (r.competitors || []).map((c) => c.name.toLowerCase()).filter((n) => n.length >= 2);
+  const quotes: string[] = [];
+  const patterns = [/[“"]([^”"]{4,})[”"]/g, /(?:^|[\s(:])'([^']{4,})'(?=$|[\s).,;:!?])/g];
+
+  for (const re of patterns) {
+    for (const m of text.matchAll(re)) {
+      const idx = m.index ?? 0;
+      const raw = (m[1] || "").replace(/…$/, "").trim();
+      if (raw.length < 4) continue;
+
+      const before = text.slice(Math.max(0, idx - 32), idx);
+      if (QUOTE_SUGGESTION_PREFIX_RE.test(before)) continue;
+      const beforeLower = before.toLowerCase();
+      if (compNames.some((cn) => beforeLower.includes(cn) && !beforeLower.includes("your"))) continue;
+
+      quotes.push(raw);
+    }
+  }
+  return quotes;
+}
+
+/**
+ * Deterministic check #1: objective signal issues (privacy, terms, contact, og:image,
+ * viewport, missing alt text, pricing visible, testimonials/logos added).
+ * Returns a locked "fixed" CheckItem when objectively resolved, else null.
+ */
+export function deterministicSignalFix(r: Report, crawl: CrawlResult, item: PendingItem): CheckItem | null {
+  const h = crawl.home;
+  const b = r.baseline;
+  const t = item.text;
+  const missingClaim = MISSING_CLAIM_RE.test(t);
+
+  // Alt text (works whether phrased as "7 of 12 images missing alt" or "No alt text")
+  if (/\balt(\s+text|\s+tag|\s+attribute)s?\b/i.test(t)) {
+    if (h.imagesMissingAlt === 0) {
+      return { ...item, status: "fixed", evidence: h.images ? `All ${h.images} images now have alt text.` : "No images are missing alt text." };
+    }
+    if (b && b.imagesMissingAlt > 0 && h.imagesMissingAlt < b.imagesMissingAlt) {
+      return { ...item, status: "fixed", evidence: `Images missing alt text dropped from ${b.imagesMissingAlt} to ${h.imagesMissingAlt}.` };
+    }
+    return null;
+  }
+
+  if (!missingClaim) return null;
+
+  if (/\bprivacy(\s+policy|\s+page|\s+link)?\b/i.test(t) && h.hasPrivacy) {
+    return { ...item, status: "fixed", evidence: "Privacy policy link is now present on the page." };
+  }
+  if (/\b(terms(\s+of\s+(service|use))?|tos)\b/i.test(t) && h.hasTerms) {
+    return { ...item, status: "fixed", evidence: "Terms link is now present on the page." };
+  }
+  if (/\b(contact(\s+(us|page|info|link|email))?|reach\s+(a\s+)?human|support\s+email)\b/i.test(t) && h.hasContact) {
+    return { ...item, status: "fixed", evidence: "Contact link or email is now present on the page." };
+  }
+  if (/\b(og[:\s-]?image|open\s*graph(\s+image)?|share\s+(image|preview)|social\s+preview)\b/i.test(t) && h.ogImage) {
+    return { ...item, status: "fixed", evidence: "Open Graph share image (og:image) is now configured." };
+  }
+  if (/\b(viewport(\s+meta|\s+tag)?|mobile\s+viewport)\b/i.test(t) && h.viewport) {
+    return { ...item, status: "fixed", evidence: "Mobile viewport meta tag is now present." };
+  }
+  if (/\b(pric(e|es|ing)|cost|plans?)\b/i.test(t)) {
+    const pricingPagePrices = crawl.extraPages.filter((p) => p.kind === "pricing").flatMap((p) => p.priceMentions);
+    const allPrices = [...new Set([...h.priceMentions, ...pricingPagePrices])];
+    const homepageOnly = /\bhomepage\b/i.test(t) && !/\bpricing page\b/i.test(t);
+    const fixed = homepageOnly
+      ? h.priceMentions.length > 0
+      : allPrices.length > 0 || crawl.extraPages.some((p) => p.kind === "pricing");
+    if (fixed) {
+      return {
+        ...item,
+        status: "fixed",
+        evidence: allPrices.length ? `Pricing is now visible (${allPrices.slice(0, 3).join(", ")}).` : "Pricing page is now linked and readable.",
+      };
+    }
+  }
+  if (/\b(testimonials?|customer\s+quotes?|user\s+quotes?|reviews?|social\s+proof)\b/i.test(t)) {
+    const added = b ? h.testimonialSignals > b.testimonialSignals : h.testimonialSignals > 0;
+    if (added && h.testimonialSignals > 0) {
+      return {
+        ...item,
+        status: "fixed",
+        evidence: b
+          ? `Testimonial blocks increased from ${b.testimonialSignals} to ${h.testimonialSignals}.`
+          : `${h.testimonialSignals} testimonial block(s) now detected on the page.`,
+      };
+    }
+  }
+  if (/\b(customer\s+logos?|client\s+logos?|logo\s+(strip|wall|bar|images?)|used\s+by\s+logos?|logos?)\b/i.test(t)) {
+    const added = b ? h.logoImages > b.logoImages : h.logoImages >= 3;
+    if (added && h.logoImages > 0) {
+      return {
+        ...item,
+        status: "fixed",
+        evidence: b
+          ? `Logo images increased from ${b.logoImages} to ${h.logoImages}.`
+          : `${h.logoImages} logo images now detected on the page.`,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Deterministic check #2: if the original issue quoted specific copy from the old page,
+ * mark "fixed" automatically when that quoted copy is gone AND replacement copy isn't empty.
+ */
+export function deterministicQuotedCopyFix(r: Report, crawl: CrawlResult, item: PendingItem): CheckItem | null {
+  const quotes = extractOldPageQuotes(r, item.text);
+  if (!quotes.length) return null;
+
+  const h = crawl.home;
+  const rendered = (crawl.renderedText || h.bodyText).trim();
+  const hasNonEmptyReplacement = rendered.length >= 40 && (h.h1.some((x) => x.trim().length > 0) || h.title.trim().length > 0);
+  if (!hasNonEmptyReplacement) return null;
+  if (/\b(h1|headline)\b/i.test(item.text) && !h.h1.some((x) => x.trim().length > 0)) return null;
+  if (/\b(cta|call to action|button)\b/i.test(item.text) && h.ctas.length === 0) return null;
+
+  const haystack = buildCurrentHaystack(crawl);
+  const stillPresent = quotes.some((quote) => {
+    const needle = normSpace(quote).slice(0, 60);
+    return needle.length >= 4 && haystack.includes(needle);
   });
-  const byId = new Map((raw.items || []).map((x) => [String(x.id), x]));
+  if (stillPresent) return null;
+
+  return {
+    ...item,
+    status: "fixed",
+    evidence: `Original quoted copy “${quotes[0].slice(0, 60)}” was replaced on the current page.`,
+  };
+}
+
+/**
+ * Checks whether a previously verified "fixed" item clearly regressed on the current crawl.
+ */
+export function didClearlyRegress(r: Report, crawl: CrawlResult, item: PendingItem): boolean {
+  const h = crawl.home;
+  const b = r.baseline;
+  const t = item.text;
+  const haystack = buildCurrentHaystack(crawl);
+
+  // 1. Old quoted copy reappeared verbatim.
+  const quotes = extractOldPageQuotes(r, t);
+  if (quotes.some((quote) => {
+    const needle = normSpace(quote).slice(0, 60);
+    return needle.length >= 4 && haystack.includes(needle);
+  })) {
+    return true;
+  }
+
+  // 2. Objective missing-signal issue returned to missing.
+  if (/\balt(\s+text|\s+tag|\s+attribute)s?\b/i.test(t) && h.images > 0 && h.imagesMissingAlt > 0) {
+    if (!b || h.imagesMissingAlt >= b.imagesMissingAlt) return true;
+  }
+  if (MISSING_CLAIM_RE.test(t)) {
+    if (/\bprivacy(\s+policy|\s+page|\s+link)?\b/i.test(t) && !h.hasPrivacy) return true;
+    if (/\b(terms(\s+of\s+(service|use))?|tos)\b/i.test(t) && !h.hasTerms) return true;
+    if (/\b(contact(\s+(us|page|info|link|email))?|reach\s+(a\s+)?human|support\s+email)\b/i.test(t) && !h.hasContact) return true;
+    if (/\b(og[:\s-]?image|open\s*graph(\s+image)?|share\s+(image|preview)|social\s+preview)\b/i.test(t) && !h.ogImage) return true;
+    if (/\b(viewport(\s+meta|\s+tag)?|mobile\s+viewport)\b/i.test(t) && !h.viewport) return true;
+    if (/\b(pric(e|es|ing)|cost|plans?)\b/i.test(t)) {
+      const hasPrices = h.priceMentions.length > 0 || crawl.extraPages.some((p) => p.kind === "pricing");
+      if (!hasPrices) return true;
+    }
+    if (/\b(testimonials?|customer\s+quotes?|user\s+quotes?|reviews?|social\s+proof)\b/i.test(t) && h.testimonialSignals === 0) return true;
+    if (/\b(customer\s+logos?|client\s+logos?|logo\s+(strip|wall|bar|images?)|used\s+by\s+logos?|logos?)\b/i.test(t) && h.logoImages === 0) return true;
+  }
+
+  // 3. Headline or primary CTA reverted verbatim to original broken baseline.
+  if (/\b(h1|headline)\b/i.test(t) && b?.h1[0] && h.h1[0] && normCopy(h.h1[0]) === normCopy(b.h1[0])) return true;
+  if (/\b(cta|call to action|button)\b/i.test(t) && b?.ctas[0] && h.ctas[0] && normCopy(h.ctas[0]) === normCopy(b.ctas[0])) return true;
+
+  return false;
+}
+
+/** Loads items verified as "fixed" in prior Recheck runs for this report. */
+async function loadPriorFixedItems(reportId: string): Promise<Map<string, CheckItem>> {
+  const summaries = await listRechecks(reportId);
+  if (!summaries.length) return new Map();
+  const runs = await Promise.all(summaries.map((s) => getRecheck(s.id)));
+  const fixedMap = new Map<string, CheckItem>();
+  for (const run of runs) {
+    if (!run) continue;
+    for (const it of run.items) {
+      if (it.status === "fixed") fixedMap.set(it.id, it);
+      else fixedMap.delete(it.id);
+    }
+  }
+  return fixedMap;
+}
+
+const isValidStatus = (s: unknown): s is CheckItem["status"] => s === "fixed" || s === "partial" || s === "open";
+
+export async function verifyWithAI(
+  r: Report,
+  crawl: CrawlResult,
+  items: PendingItem[],
+  llmCall: typeof groqJSON = groqJSON,
+): Promise<CheckItem[]> {
+  if (!items.length) return [];
+
+  const runBatch = async (batch: PendingItem[]) => {
+    const user = buildVerifyUserPrompt(r, crawl, batch);
+    const raw = await llmCall<{ items?: { id?: string; status?: string; evidence?: string }[] }>(VERIFY_SYSTEM, user, {
+      temperature: 0.1,
+      effort: "medium",
+      maxTokens: 5000,
+      timeoutMs: 60_000,
+    });
+    const map = new Map<string, { status: CheckItem["status"]; evidence: string }>();
+    for (const x of raw.items || []) {
+      const id = String(x?.id ?? "").trim();
+      if (!id || !isValidStatus(x?.status)) continue;
+      map.set(id, { status: x.status, evidence: (x.evidence || "").trim() });
+    }
+    return map;
+  };
+
+  const byId = await runBatch(items);
+
+  // If the model omitted any IDs from its JSON output, retry once specifically for those missing IDs.
+  const missing = items.filter((it) => !byId.has(it.id));
+  if (missing.length) {
+    console.warn(`[recheck] model omitted ${missing.length} item id(s) (${missing.map((m) => m.id).join(", ")}); retrying once`);
+    try {
+      const retryMap = await runBatch(missing);
+      for (const [id, val] of retryMap) byId.set(id, val);
+    } catch (e) {
+      console.warn("[recheck] missing-id retry failed", (e as Error).message);
+    }
+  }
+
   return items.map((it): CheckItem => {
     const v = byId.get(it.id);
-    const status = v?.status === "fixed" || v?.status === "partial" || v?.status === "open" ? v.status : "open";
-    return { ...it, status, evidence: (v?.evidence || "Not enough evidence on the current page.").slice(0, 300) };
+    return {
+      ...it,
+      status: v ? v.status : "open",
+      evidence: (v?.evidence || "Not enough evidence on the current page.").slice(0, 300),
+    };
   });
 }
 
-const normCopy = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
 /** Demo mode (no Groq key): compares baseline + suggested rewrite against the new crawl. */
-function verifyWithHeuristics(r: Report, crawl: CrawlResult, items: Omit<CheckItem, "status" | "evidence">[]): CheckItem[] {
+function verifyWithHeuristics(r: Report, crawl: CrawlResult, items: PendingItem[]): CheckItem[] {
   const h = crawl.home;
   const b = r.baseline;
-  const haystack = [h.title, h.metaDescription, ...h.h1, ...h.h2, ...h.ctas, h.bodyText].join(" ").toLowerCase();
+  const haystack = buildCurrentHaystack(crawl);
   const pricing = h.priceMentions.length > 0 || crawl.extraPages.some((p) => p.kind === "pricing");
   const curH1 = h.h1[0] || "";
   const oldH1 = b?.h1[0] || r.site.heroH1 || "";
@@ -233,9 +488,9 @@ function verifyWithHeuristics(r: Report, crawl: CrawlResult, items: Omit<CheckIt
     [/heavy page|page weight/i, h.bytes < 1_000_000 || (b ? h.bytes < b.bytes * 0.8 : false), `${Math.round(h.bytes / 1024)} KB of HTML`],
   ];
   return items.map((it): CheckItem => {
-    const quotes = [...it.text.matchAll(/[“"]([^”"]{8,})[”"]/g)].map((m) => m[1].toLowerCase().replace(/…$/, "").trim());
+    const quotes = extractOldPageQuotes(r, it.text);
     if (quotes.length) {
-      const still = quotes.some((q) => haystack.includes(q.slice(0, 40)));
+      const still = quotes.some((q) => haystack.includes(normSpace(q).slice(0, 40)));
       return { ...it, status: still ? "open" : "fixed", evidence: still ? `Still on the page: “${quotes[0].slice(0, 60)}”` : "That copy was replaced on the current page." };
     }
     if (/\b(h1|headline|hero|positioning)\b/i.test(it.text) && (usedRewriteH1 || h1Changed)) {
@@ -249,11 +504,75 @@ function verifyWithHeuristics(r: Report, crawl: CrawlResult, items: Omit<CheckIt
       return { ...it, status: "fixed", evidence: `Primary CTA changed from “${oldCta}” to “${curCta}”.` };
     }
     // Signal rules can only prove a fix when the finding said something was missing.
-    const absence = /\b(no|missing|without|lacks?|zero|isn't|aren't|never)\b/i.test(it.text);
+    const absence = MISSING_CLAIM_RE.test(it.text);
     const rule = absence ? rules.find(([re]) => re.test(it.text)) : undefined;
     if (rule) return { ...it, status: rule[1] ? "fixed" : "open", evidence: rule[2] };
     return { ...it, status: "open", evidence: "Couldn't confirm a change for this item." };
   });
+}
+
+/**
+ * Deterministic-first verification pipeline:
+ * 1. Lock objectively fixed crawl signals (privacy, terms, contact, og:image, viewport, alt text, pricing, testimonials/logos).
+ * 2. Auto-fix issues whose quoted old-page copy is gone and replaced with non-empty copy.
+ * 3. Carry forward previously verified "fixed" items from prior fix checks unless they clearly regressed.
+ * 4. Send only remaining copy/positioning items to verifyWithAI (with single retry on missing IDs) or heuristics.
+ */
+export async function resolveRecheckItems(
+  report: Report,
+  crawl: CrawlResult,
+  pending: PendingItem[],
+  opts: {
+    priorFixed?: Map<string, CheckItem>;
+    useAI?: boolean;
+    llmCall?: typeof groqJSON;
+  } = {},
+): Promise<{ items: CheckItem[]; autoFixedCount: number; carriedForwardCount: number }> {
+  const priorFixed = opts.priorFixed ?? new Map<string, CheckItem>();
+  const resolved = new Map<string, CheckItem>();
+  let autoFixedCount = 0;
+  let carriedForwardCount = 0;
+
+  for (const it of pending) {
+    const signalFixed = deterministicSignalFix(report, crawl, it);
+    if (signalFixed) {
+      resolved.set(it.id, signalFixed);
+      autoFixedCount++;
+      continue;
+    }
+
+    const quotedFixed = deterministicQuotedCopyFix(report, crawl, it);
+    if (quotedFixed) {
+      resolved.set(it.id, quotedFixed);
+      autoFixedCount++;
+      continue;
+    }
+
+    const prev = priorFixed.get(it.id);
+    if (prev && !didClearlyRegress(report, crawl, it)) {
+      const ev = prev.evidence.startsWith("Previously verified fixed")
+        ? prev.evidence
+        : `Previously verified fixed (${prev.evidence})`;
+      resolved.set(it.id, { ...it, status: "fixed", evidence: ev.slice(0, 300) });
+      carriedForwardCount++;
+    }
+  }
+
+  const remaining = pending.filter((it) => !resolved.has(it.id));
+  if (remaining.length) {
+    const useAI = opts.useAI ?? aiEnabled();
+    if (!useAI && IS_PROD) throw new AnalyzeError("The roaster isn't configured yet (missing AI API key).");
+    const judged = useAI
+      ? await verifyWithAI(report, crawl, remaining, opts.llmCall)
+      : verifyWithHeuristics(report, crawl, remaining);
+    for (const j of judged) resolved.set(j.id, j);
+  }
+
+  return {
+    items: pending.map((it) => resolved.get(it.id) || { ...it, status: "open", evidence: "Couldn't confirm a change for this item." }),
+    autoFixedCount,
+    carriedForwardCount,
+  };
 }
 
 // ── scoring and refund ───────────────────────────────────────────────
@@ -335,10 +654,26 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
     step("Reading your updated hero", h.h1.length ? "ok" : "warn", h.h1[0] ? q(h.h1[0]) : "No H1 on the page");
     step("Re-reading calls to action", h.ctas.length ? "ok" : "warn", h.ctas.length ? h.ctas.slice(0, 3).map((c) => `“${c}”`).join(", ") : "None found");
     step("Re-checking proof and pricing", "ok", `${h.testimonialSignals} testimonial blocks · ${h.priceMentions.length ? h.priceMentions.slice(0, 2).join(", ") : "no prices on homepage"}`);
-    step("Comparing against your original findings", "info", `${pending.length} items`);
+    const priorFixed = await loadPriorFixedItems(report.id);
+    step(
+      "Comparing against your original findings",
+      "info",
+      `${pending.length} items${priorFixed.size ? ` (${priorFixed.size} already verified fixed earlier)` : ""}`,
+    );
 
-    if (!aiEnabled() && IS_PROD) throw new AnalyzeError("The roaster isn't configured yet (missing AI API key).");
-    const items = aiEnabled() ? await verifyWithAI(report, crawl, pending) : verifyWithHeuristics(report, crawl, pending);
+    const { items, autoFixedCount, carriedForwardCount } = await resolveRecheckItems(report, crawl, pending, { priorFixed });
+    if (autoFixedCount || carriedForwardCount) {
+      step(
+        "Objective & carried-forward checks locked",
+        "ok",
+        [
+          autoFixedCount ? `${autoFixedCount} verified directly from page signals & copy` : "",
+          carriedForwardCount ? `${carriedForwardCount} carried forward from earlier fix check` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    }
 
     for (const it of items) {
       const label = it.status === "fixed" ? "Fixed" : it.status === "partial" ? "Partly fixed" : "Still open";
