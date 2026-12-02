@@ -429,6 +429,34 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                     </ul>
                   )}
                 </div>
+              ) : !unlocked && free.ideaPreview ? (
+                <div className="overflow-hidden rounded-lg border border-line bg-white">
+                  <div className="flex items-start justify-between gap-6 px-5 py-5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{free.ideaPreview.verdict}</p>
+                      <span className="rounded bg-[#ecfdf3] px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-[#067647] ring-1 ring-inset ring-[#abefc6]">
+                        Free preview
+                      </span>
+                    </div>
+                    {free.freeScores.idea && (
+                      <span
+                        className="shrink-0 text-[28px] font-semibold leading-none tabular-nums tracking-[-0.02em]"
+                        style={{ color: scoreColor(free.freeScores.idea.score) }}
+                      >
+                        {free.freeScores.idea.score}
+                      </span>
+                    )}
+                  </div>
+                  {free.ideaPreview.hardQuestion && (
+                    <div className="border-t border-line bg-[#fafbfc] px-5 py-4">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">The question an investor will ask</p>
+                      <p className="mt-1 border-l-2 border-ink pl-3 text-[14px] font-medium text-ink">{free.ideaPreview.hardQuestion}</p>
+                    </div>
+                  )}
+                  <div className="border-t border-line">
+                    <Locked id={free.id} price={price} charge={charge} rows={3} label="5-pillar breakdown (problem, timing, money, moat, distribution) and top risks" />
+                  </div>
+                </div>
               ) : (
                 <Locked id={free.id} price={price} charge={charge} rows={3} label="Idea score, the hard question and top risks" />
               )}
@@ -437,22 +465,36 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
 
           {/* ── Competitors ──────────────────────── */}
           <section>
-            <SectionHead id="competitors" title="Competitors" meta={free.competitors.length ? `${free.competitors.length} compared` : undefined} locked={!unlocked} />
+            <SectionHead
+              id="competitors"
+              title="Competitors"
+              meta={free.competitors.length ? `${free.competitors.length} compared` : undefined}
+              locked={!unlocked && free.competitors.length > (free.firstComparison ? 1 : 0)}
+            />
             {free.competitors.length ? (
               <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
-                {free.competitors.map((c) => {
-                  const insight = full?.comparison.find((x) => x.domain === c.domain);
+                {free.competitors.map((c, i) => {
+                  const previewInsight =
+                    !unlocked && free.firstComparison && (free.firstComparison.domain === c.domain || (i === 0 && !free.competitors.some((x) => x.domain === free.firstComparison!.domain)))
+                      ? free.firstComparison
+                      : null;
+                  const insight = full ? full.comparison.find((x) => x.domain === c.domain) : previewInsight;
                   return (
                     <div key={c.domain} className="px-5 py-5">
                       <div className="flex items-start gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={c.logo} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-md border border-line bg-white object-contain p-0.5" referrerPolicy="no-referrer" />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-baseline gap-x-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <p className="text-[14.5px] font-semibold text-ink">{c.name}</p>
                             <a href={`https://${c.domain}`} target="_blank" rel="noopener noreferrer nofollow" className="font-mono text-[12px] text-faint hover:text-ink">
                               {c.domain}
                             </a>
+                            {previewInsight && (
+                              <span className="rounded bg-[#ecfdf3] px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-[#067647] ring-1 ring-inset ring-[#abefc6]">
+                                Free preview
+                              </span>
+                            )}
                           </div>
                           <p className="mt-0.5 text-[13.5px] text-muted">Their headline: “{c.headline}”</p>
                         </div>
@@ -489,6 +531,18 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                     </div>
                   );
                 })}
+                {!unlocked && free.competitors.length > (free.firstComparison ? 1 : 0) && (
+                  <div className="flex flex-col items-start justify-between gap-3 bg-[#fafbfc] px-5 py-4 sm:flex-row sm:items-center">
+                    <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+                      <Lock size={13} aria-hidden="true" />
+                      {(() => {
+                        const lockedCount = free.competitors.length - (free.firstComparison ? 1 : 0);
+                        return `${lockedCount} more competitor teardown${lockedCount === 1 ? "" : "s"} in the full report`;
+                      })()}
+                    </p>
+                    <UnlockButton id={free.id} price={price} charge={charge} label={`Unlock · ${price}`} />
+                  </div>
+                )}
               </div>
             ) : (
               <p className="rounded-lg border border-line bg-white px-5 py-4 text-[13.5px] text-muted">We couldn&apos;t confidently identify and read competitors for this site.</p>

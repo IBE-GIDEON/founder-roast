@@ -195,6 +195,8 @@ export type FreeReport = Pick<
   freeScores: FreeScores;
   firstBlindSpot: BlindSpot | null;
   blindSpotCount: number;
+  firstComparison: CompetitorInsight | null;
+  ideaPreview: { verdict: string; hardQuestion: string } | null;
   /** Counts only, so the free view can say what's inside without giving it away. */
   teasers: { hasIdea: boolean; gaps: number; graveyard: number };
 };
@@ -217,6 +219,10 @@ function toScoreHook(s: SubScore): ScoreHook {
 }
 
 export function toFreeReport(r: Report): FreeReport {
+  const firstCompDomain = r.competitors?.[0]?.domain;
+  const firstComp =
+    (firstCompDomain ? r.comparison?.find((x) => x.domain === firstCompDomain) : undefined) ?? r.comparison?.[0] ?? null;
+
   return {
     id: r.id,
     url: r.url,
@@ -244,6 +250,16 @@ export function toFreeReport(r: Report): FreeReport {
       ? { title: r.blindSpots[0].title, evidence: r.blindSpots[0].evidence, fix: r.blindSpots[0].fix }
       : null,
     blindSpotCount: r.blindSpots?.length ?? 0,
+    firstComparison: firstComp
+      ? {
+          domain: firstComp.domain,
+          ...(firstComp.whyWinning ? { whyWinning: firstComp.whyWinning } : {}),
+          theyDoBetter: firstComp.theyDoBetter,
+          youDoBetter: firstComp.youDoBetter,
+          steal: firstComp.steal,
+        }
+      : null,
+    ideaPreview: r.idea ? { verdict: r.idea.verdict, hardQuestion: r.idea.hardQuestion } : null,
     teasers: { hasIdea: !!r.idea, gaps: r.features?.gaps.length ?? 0, graveyard: r.graveyard?.length ?? 0 },
   };
 }
