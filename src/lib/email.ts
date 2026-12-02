@@ -1,15 +1,14 @@
 import "server-only";
-import { configuredSiteUrl, CONTACT_EMAIL, SITE_NAME } from "./site";
+import { configuredSiteUrl, CONTACT_EMAIL, PRICE_LABEL, scoreColor, SITE_NAME } from "./site";
+import type { BlindSpot } from "./types";
 
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
- * Sends a transactional email. Free option first:
- * - Gmail (SMTP_USER = your Gmail, SMTP_PASS = a Google "app password"): free, ~500 emails/day.
- * - Resend (RESEND_API_KEY): needs your own domain to email customers.
- * Silently skipped if neither is configured.
+ * Sends raw HTML via Gmail SMTP (free, ~500/day) or Resend.
+ * Silently returns false if neither transport is configured.
  */
-async function send(to: string, subject: string, title: string, intro: string, button: string, link: string): Promise<boolean> {
+async function sendRaw(to: string, subject: string, html: string): Promise<boolean> {
   if (!to) return false;
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
@@ -17,15 +16,6 @@ async function send(to: string, subject: string, title: string, intro: string, b
   if (!(smtpUser && smtpPass) && !key) return false;
   // Replies from buyers go to the support inbox, even when a different Gmail does the sending.
   const replyTo = CONTACT_EMAIL || undefined;
-  const safeLink = escHtml(link);
-  const html = `
-  <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#0e1116">
-    <h1 style="font-size:22px;margin:0 0 12px">${escHtml(title)}</h1>
-    <p style="font-size:15px;line-height:1.6;color:#3b4250">${escHtml(intro)}</p>
-    <p style="margin:24px 0"><a href="${safeLink}" style="background:#0e1116;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escHtml(button)}</a></p>
-    <p style="font-size:13px;color:#6b7280;word-break:break-all">${safeLink}</p>
-    <p style="font-size:13px;color:#6b7280">Anyone with this link can open it, so share it carefully.</p>
-  </div>`;
   try {
     if (smtpUser && smtpPass) {
       const nodemailer = await import("nodemailer");
@@ -50,6 +40,19 @@ async function send(to: string, subject: string, title: string, intro: string, b
     console.error("[email] failed", (e as Error).message);
     return false;
   }
+}
+
+async function send(to: string, subject: string, title: string, intro: string, button: string, link: string): Promise<boolean> {
+  const safeLink = escHtml(link);
+  const html = `
+  <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#0e1116">
+    <h1 style="font-size:22px;margin:0 0 12px">${escHtml(title)}</h1>
+    <p style="font-size:15px;line-height:1.6;color:#3b4250">${escHtml(intro)}</p>
+    <p style="margin:24px 0"><a href="${safeLink}" style="background:#0e1116;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escHtml(button)}</a></p>
+    <p style="font-size:13px;color:#6b7280;word-break:break-all">${safeLink}</p>
+    <p style="font-size:13px;color:#6b7280">Anyone with this link can open it, so share it carefully.</p>
+  </div>`;
+  return sendRaw(to, subject, html);
 }
 
 /** Ops check: emails the support inbox only (never an arbitrary address). */
@@ -85,4 +88,51 @@ export function sendFixCheckEmail(to: string, domain: string, link: string) {
     "Run my fix check",
     link,
   );
+}
+
+/** Sends an unpaid visitor their free roast summary, Blind Spot #1, Blind Spot #2 title, and unlock link. */
+export function sendLeadRoastEmail(input: {
+  to: string;
+  domain: string;
+  overall: number;
+  verdict: string;
+  roast: string;
+  firstBlindSpot: BlindSpot | null;
+  secondBlindSpotTitle: string | null;
+  link: string;
+}) {
+  const { to, domain, overall, verdict, roast, firstBlindSpot, secondBlindSpotTitle, link } = input;
+  const safeLink = escHtml(link);
+  const color = scoreColor(overall);
+  const bs1Html = firstBlindSpot
+    ? `
+    <div style="margin:20px 0;padding:16px;border:1px solid #e6e9ef;border-radius:8px;background:#fafbfc">
+      <p style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#6b7280;margin:0 0 6px">Blind spot #01</p>
+      <p style="font-size:15px;font-weight:600;margin:0 0 8px;color:#0e1116">${escHtml(firstBlindSpot.title)}</p>
+      <p style="font-size:13.5px;line-height:1.55;color:#5b6474;margin:0 0 6px"><strong>Evidence:</strong> ${escHtml(firstBlindSpot.evidence)}</p>
+      <p style="font-size:13.5px;line-height:1.55;color:#0e1116;margin:0"><strong>Fix:</strong> ${escHtml(firstBlindSpot.fix)}</p>
+    </div>`
+    : "";
+  const bs2Html = secondBlindSpotTitle
+    ? `
+    <div style="margin:16px 0 20px;padding:14px 16px;border:1px solid #fecdca;border-radius:8px;background:#fffbfa">
+      <p style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#b42318;margin:0 0 4px">Sneak peek · Blind spot #02</p>
+      <p style="font-size:14.5px;font-weight:600;margin:0 0 4px;color:#0e1116">${escHtml(secondBlindSpotTitle)}</p>
+      <p style="font-size:12.5px;color:#5b6474;margin:0">Unlock the full report to see the exact evidence, fix, competitor teardown, growth plan, and rewritten hero.</p>
+    </div>`
+    : "";
+
+  const html = `
+  <div style="font-family:Inter,Arial,sans-serif;max-width:540px;margin:0 auto;padding:32px 24px;color:#0e1116">
+    <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#6b7280;margin:0 0 8px">${escHtml(SITE_NAME)} · ${escHtml(domain)}</p>
+    <h1 style="font-size:24px;line-height:1.25;margin:0 0 10px">${escHtml(verdict)}</h1>
+    <p style="font-size:14px;margin:0 0 16px">Overall score: <strong style="font-size:18px;color:${color}">${overall}/100</strong></p>
+    <blockquote style="margin:0 0 20px;padding-left:14px;border-left:3px solid #0e1116;font-size:14.5px;line-height:1.6;color:#3b4250">${escHtml(roast)}</blockquote>
+    ${bs1Html}
+    ${bs2Html}
+    <p style="margin:24px 0 12px"><a href="${safeLink}" style="display:inline-block;background:#0e1116;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px">Unlock full report (${escHtml(PRICE_LABEL)})</a></p>
+    <p style="font-size:12.5px;color:#6b7280;word-break:break-all;margin:0">${safeLink}</p>
+  </div>`;
+
+  return sendRaw(to, `${domain} scored ${overall}/100 — your Founder Roast summary`, html);
 }

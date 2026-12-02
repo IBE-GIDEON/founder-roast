@@ -29,6 +29,7 @@ import { Logo } from "@/components/Brand";
 import { ScoreRing } from "@/components/ScoreRing";
 import { scoreColor } from "@/lib/site";
 import { SCORE_KEYS, SCORE_META, type FreeReport, type Report } from "@/lib/types";
+import { EmailCapture } from "./EmailCapture";
 import { RewriteCard } from "./RewriteCard";
 import { CopyButton, ShareBar } from "./ShareBar";
 import { UnlockButton } from "./UnlockButton";
@@ -520,6 +521,9 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
               </div>
             ) : (
               <p className="text-[13.5px] text-muted">No blind spots recorded for this roast.</p>
+            )}
+            {!unlocked && (
+              <EmailCapture reportId={free.id} domain={free.domain} hasSecondBlindSpot={free.blindSpotCount > 1} />
             )}
           </section>
 
