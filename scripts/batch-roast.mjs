@@ -15,9 +15,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 const args = process.argv.slice(2);
-const file = args.find((a) => !a.startsWith("--"));
 const baseIdx = args.indexOf("--base");
-const base = (baseIdx >= 0 ? args[baseIdx + 1] : process.env.ROAST_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+const file = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--base");
+const base = (baseIdx >= 0 && args[baseIdx + 1] ? args[baseIdx + 1] : process.env.ROAST_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 const adminKey = process.env.ADMIN_KEY || "";
 
 if (!file) {

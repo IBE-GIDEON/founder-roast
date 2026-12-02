@@ -12,7 +12,8 @@ interface KV {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
   /** Sets only if the key doesn't exist. Returns true if it was set (used as a one-time lock). */
-  setNX(key: string, value: string, ttlSeconds: number): Promise<boolean>;
+  setNX(key: string, value: string, ttlSeconds?: number): Promise<boolean>;
+  del(key: string): Promise<void>;
   incr(key: string, ttlSeconds: number): Promise<number>;
 }
 
@@ -42,8 +43,13 @@ class UpstashKV implements KV {
     await this.cmd(ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value]);
   }
 
-  async setNX(key: string, value: string, ttlSeconds: number) {
-    return (await this.cmd<string | null>(["SET", key, value, "NX", "EX", ttlSeconds])) === "OK";
+  async setNX(key: string, value: string, ttlSeconds?: number) {
+    const cmd = ttlSeconds ? ["SET", key, value, "NX", "EX", ttlSeconds] : ["SET", key, value, "NX"];
+    return (await this.cmd<string | null>(cmd)) === "OK";
+  }
+
+  async del(key: string) {
+    await this.cmd(["DEL", key]);
   }
 
   async incr(key: string, ttlSeconds: number) {
@@ -76,10 +82,31 @@ class FileKV implements KV {
     await fs.writeFile(this.file(key), JSON.stringify({ v: value, exp }));
   }
 
-  async setNX(key: string, value: string, ttlSeconds: number) {
-    if ((await this.get(key)) !== null) return false;
-    await this.set(key, value, ttlSeconds);
-    return true;
+  async setNX(key: string, value: string, ttlSeconds?: number) {
+    await fs.mkdir(this.dir, { recursive: true });
+    const f = this.file(key);
+    const payload = JSON.stringify({ v: value, exp: ttlSeconds ? Date.now() + ttlSeconds * 1000 : null });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await fs.writeFile(f, payload, { flag: "wx" });
+        return true;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+        // File exists: check if it's expired and can be reclaimed.
+        try {
+          const raw = JSON.parse(await fs.readFile(f, "utf8")) as { exp: number | null };
+          if (!raw.exp || raw.exp >= Date.now()) return false;
+          await fs.unlink(f).catch(() => {});
+        } catch {
+          return false;
+        }
+      }
+    }
+    return false;
+  }
+
+  async del(key: string) {
+    await fs.unlink(this.file(key)).catch(() => {});
   }
 
   async incr(key: string, ttlSeconds: number) {

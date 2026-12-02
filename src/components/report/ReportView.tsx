@@ -289,7 +289,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
             {full && full.blindSpots.length ? (
               <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
                 {full.blindSpots.map((b, i) => (
-                  <li key={b.title} className="grid gap-4 px-5 py-5 sm:grid-cols-[40px_1fr]">
+                  <li key={`${i}-${b.title}`} className="grid gap-4 px-5 py-5 sm:grid-cols-[40px_1fr]">
                     <span className="font-mono text-[12.5px] text-faint">{String(i + 1).padStart(2, "0")}</span>
                     <div>
                       <p className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{b.title}</p>
@@ -368,8 +368,8 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   )}
                   {full.idea.risks.length > 0 && (
                     <ul className="space-y-1.5 border-t border-line px-5 py-4">
-                      {full.idea.risks.map((r) => (
-                        <li key={r} className="flex gap-2 text-[13px] leading-relaxed text-muted">
+                      {full.idea.risks.map((r, i) => (
+                        <li key={`${i}-${r}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
                           <AlertTriangle size={14} className="mt-[3px] shrink-0 text-[#dc6803]" aria-hidden="true" />
                           {r}
                         </li>
@@ -463,7 +463,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                       { name: "You", domain: free.domain, s: free.selfSignals, you: true },
                       ...free.competitors.filter((c) => c.signals).map((c) => ({ name: c.name, domain: c.domain, s: c.signals!, you: false })),
                     ].map((row) => (
-                      <tr key={row.domain} className={row.you ? "bg-[#f7f9fc]" : ""}>
+                      <tr key={`${row.you ? "you" : "comp"}-${row.domain}`} className={row.you ? "bg-[#f7f9fc]" : ""}>
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -493,8 +493,8 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   <div className="px-5 py-4">
                     <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">What you offer</p>
                     <ul className="mt-2 flex flex-wrap gap-1.5">
-                      {full.features.yours.map((f) => (
-                        <li key={f} className="rounded-md border border-line px-2 py-0.5 text-[12.5px] text-ink-2">
+                      {full.features.yours.map((f, i) => (
+                        <li key={`${i}-${f}`} className="rounded-md border border-line px-2 py-0.5 text-[12.5px] text-ink-2">
                           {f}
                         </li>
                       ))}
@@ -515,8 +515,8 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-line">
-                        {full.features.gaps.map((g) => (
-                          <tr key={g.feature}>
+                        {full.features.gaps.map((g, i) => (
+                          <tr key={`${i}-${g.feature}`}>
                             <td className="px-5 py-3 font-medium text-ink">
                               {g.feature}
                               <span className="mt-0.5 block text-[12px] font-normal text-faint sm:hidden">{g.who.join(", ")}</span>
@@ -542,8 +542,8 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
               {full?.graveyard?.length ? (
                 <>
                   <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
-                    {full.graveyard.map((g) => (
-                      <li key={g.name} className="px-5 py-4">
+                    {full.graveyard.map((g, i) => (
+                      <li key={`${i}-${g.name}`} className="px-5 py-4">
                         <div className="flex flex-wrap items-baseline gap-x-2">
                           <p className="text-[14.5px] font-semibold text-ink">{g.name}</p>
                           {g.years && <span className="font-mono text-[12px] text-faint">{g.years}</span>}
@@ -590,14 +590,14 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                       </div>
                       <p className="mt-3 text-[13.5px] leading-relaxed text-ink-2">{s.summary}</p>
                       <ul className="mt-4 space-y-2 border-t border-line pt-4">
-                        {s.issues.map((t) => (
-                          <li key={t} className="flex gap-2 text-[13px] leading-relaxed text-muted">
+                        {s.issues.map((t, i) => (
+                          <li key={`i-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-muted">
                             <XCircle size={14} className="mt-[3px] shrink-0 text-[#f04438]" aria-hidden="true" />
                             {t}
                           </li>
                         ))}
-                        {s.fixes.map((t) => (
-                          <li key={t} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
+                        {s.fixes.map((t, i) => (
+                          <li key={`f-${i}-${t}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-2">
                             <CheckCircle2 size={14} className="mt-[3px] shrink-0 text-[#12b76a]" aria-hidden="true" />
                             {t}
                           </li>
@@ -625,7 +625,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 </div>
                 <ol className="divide-y divide-line">
                   {full.growth.map((g, i) => (
-                    <li key={g.title} className="grid gap-x-4 gap-y-2 px-5 py-4 sm:grid-cols-[40px_1fr_90px_90px]">
+                    <li key={`${i}-${g.title}`} className="grid gap-x-4 gap-y-2 px-5 py-4 sm:grid-cols-[40px_1fr_90px_90px]">
                       <span className="hidden font-mono text-[12.5px] text-faint sm:block">{String(i + 1).padStart(2, "0")}</span>
                       <div>
                         <p className="text-[14px] font-semibold text-ink">{g.title}</p>
@@ -657,7 +657,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                   </div>
                   <span className="truncate font-mono text-[11.5px] text-faint">{free.domain} · proposed hero</span>
                   <CopyButton
-                    label="Copy copy"
+                    label="Copy rewrite"
                     text={[
                       full.rewrite.headline,
                       full.rewrite.subheadline,
@@ -680,7 +680,7 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 </div>
                 <div className="grid border-t border-line sm:grid-cols-3">
                   {full.rewrite.valueProps.map((v, i) => (
-                    <div key={v.title} className={`p-5 ${i ? "border-t border-line sm:border-l sm:border-t-0" : ""}`}>
+                    <div key={`${i}-${v.title}`} className={`p-5 ${i ? "border-t border-line sm:border-l sm:border-t-0" : ""}`}>
                       <p className="text-[14px] font-semibold text-ink">{v.title}</p>
                       <p className="mt-1 text-[13px] leading-relaxed text-muted">{v.body}</p>
                     </div>

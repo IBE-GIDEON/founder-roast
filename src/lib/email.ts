@@ -1,5 +1,7 @@
 import "server-only";
-import { CONTACT_EMAIL, SITE_NAME } from "./site";
+import { configuredSiteUrl, CONTACT_EMAIL, SITE_NAME } from "./site";
+
+const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
  * Sends a transactional email. Free option first:
@@ -15,21 +17,23 @@ async function send(to: string, subject: string, title: string, intro: string, b
   if (!(smtpUser && smtpPass) && !key) return false;
   // Replies from buyers go to the support inbox, even when a different Gmail does the sending.
   const replyTo = CONTACT_EMAIL || undefined;
+  const safeLink = escHtml(link);
   const html = `
   <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#0e1116">
-    <h1 style="font-size:22px;margin:0 0 12px">${title}</h1>
-    <p style="font-size:15px;line-height:1.6;color:#3b4250">${intro}</p>
-    <p style="margin:24px 0"><a href="${link}" style="background:#0e1116;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${button}</a></p>
-    <p style="font-size:13px;color:#6b7280;word-break:break-all">${link}</p>
+    <h1 style="font-size:22px;margin:0 0 12px">${escHtml(title)}</h1>
+    <p style="font-size:15px;line-height:1.6;color:#3b4250">${escHtml(intro)}</p>
+    <p style="margin:24px 0"><a href="${safeLink}" style="background:#0e1116;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${escHtml(button)}</a></p>
+    <p style="font-size:13px;color:#6b7280;word-break:break-all">${safeLink}</p>
     <p style="font-size:13px;color:#6b7280">Anyone with this link can open it, so share it carefully.</p>
   </div>`;
   try {
     if (smtpUser && smtpPass) {
       const nodemailer = await import("nodemailer");
+      const port = Number(process.env.SMTP_PORT || 465);
       const transport = nodemailer.createTransport({
         host: process.env.SMTP_HOST || "smtp.gmail.com",
-        port: Number(process.env.SMTP_PORT || 465),
-        secure: true,
+        port,
+        secure: port === 465,
         auth: { user: smtpUser, pass: smtpPass.replace(/\s+/g, "") },
       });
       await transport.sendMail({ from: `${SITE_NAME} <${smtpUser}>`, to, replyTo, subject, html });
@@ -56,11 +60,11 @@ export function sendTestEmail() {
     "Live email is working",
     "This came from the live Founder Roast site. Buyers will receive their private report links like this.",
     "Open Founder Roast",
-    process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://founder-roast.vercel.app"),
+    configuredSiteUrl() || "https://founder-roast.vercel.app",
   );
 }
 
-/** Sends the buyer their private report link via Resend. Silently skipped if Resend isn't configured. */
+/** Sends the buyer their private report link via Gmail SMTP or Resend. Silently skipped if neither is configured. */
 export function sendReportEmail(to: string, domain: string, link: string) {
   return send(
     to,

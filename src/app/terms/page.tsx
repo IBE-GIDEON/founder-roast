@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
-import { CHARGES_IN_USD, CONTACT_EMAIL, CONTACT_LABEL, PRICE_LABEL } from "@/lib/site";
+import { CHARGES_IN_USD, CONTACT_EMAIL, CONTACT_LABEL, CURRENCY_NAME, PRICE_LABEL } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Terms & refunds" };
 
@@ -19,7 +19,7 @@ export default function Terms() {
       </p>
       {!CHARGES_IN_USD && (
         <p>
-          Prices are shown in US dollars. Payments are processed by Paystack in Nigerian naira at the day&apos;s exchange rate, and your bank
+          Prices are shown in US dollars. Payments are processed by Paystack in {CURRENCY_NAME} at the day&apos;s exchange rate, and your bank
           converts the amount. Your bank may add its own foreign-transaction fee.
         </p>
       )}

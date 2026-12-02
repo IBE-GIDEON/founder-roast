@@ -1,10 +1,11 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { accessKeyFor } from "./access";
 import { overallFrom, pageDump, signalLines } from "./analyze";
 import { CrawlError, crawlSite, type CrawlResult } from "./crawl";
-import { AnalyzeError, groqEnabled, groqJSON } from "./groq";
+import { aiEnabled, AnalyzeError, groqJSON } from "./groq";
 import { getReport, newId, type RoastEvent } from "./reports";
-import { IS_PROD, RECHECK_REFUND_USD_CENTS, withUsd } from "./site";
+import { CHARGES_IN_USD, IS_PROD, RECHECK_REFUND_USD_CENTS, withUsd } from "./site";
 import { getJSON, setJSON, store } from "./store";
 import { refundTransaction } from "./paystack";
 import { SCORE_KEYS, SCORE_META, type Report, type ScoreKey, type TraceLine } from "./types";
@@ -181,8 +182,9 @@ function rescore(r: Report, items: CheckItem[]) {
 }
 
 async function refundHalf(p: RecheckPayment): Promise<Recheck["refund"]> {
-  // Half of what they actually paid, in whole units (₦10,150, not ₦10,150.50).
-  const amount = Math.floor(p.amount / 200) * 100;
+  // Exact half in USD ($7.50 for $15); whole currency units in higher-denomination currencies (e.g. ₦10,150).
+  const amount = CHARGES_IN_USD ? Math.floor(p.amount / 2) : Math.floor(p.amount / 200) * 100;
+  if (amount <= 0) return { amount: 0, status: "failed" };
   if (p.dev) return { amount, status: "simulated" };
   if (!p.reference) return { amount, status: "failed" };
   try {
@@ -208,13 +210,15 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
   const report = await getReport(pay.reportId);
   if (!report) throw new CrawlError("The original report no longer exists.", 404);
 
+  const checkKey = encodeURIComponent(accessKeyFor(report.id));
+
   // Already done: replay the stored result.
   if (pay.recheckId) {
     const done = await getRecheck(pay.recheckId);
     if (done) {
       emit({ t: "meta", domain: done.domain, cached: true });
       for (const l of done.trace) emit({ t: "step", ...l });
-      emit({ t: "done", id: report.id, overall: done.after.overall, href: `/r/${report.id}/check/${done.id}` });
+      emit({ t: "done", id: report.id, overall: done.after.overall, href: `/r/${report.id}/check/${done.id}?k=${checkKey}` });
       return;
     }
   }
@@ -243,8 +247,8 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
     step("Re-checking proof and pricing", "ok", `${h.testimonialSignals} testimonial blocks · ${h.priceMentions.length ? h.priceMentions.slice(0, 2).join(", ") : "no prices on homepage"}`);
     step("Comparing against your original findings", "info", `${pending.length} items`);
 
-    if (!groqEnabled() && IS_PROD) throw new AnalyzeError("The roaster isn't configured yet (missing GROQ_API_KEY).");
-    const items = groqEnabled() ? await verifyWithAI(report, crawl, pending) : verifyWithHeuristics(crawl, pending);
+    if (!aiEnabled() && IS_PROD) throw new AnalyzeError("The roaster isn't configured yet (missing AI API key).");
+    const items = aiEnabled() ? await verifyWithAI(report, crawl, pending) : verifyWithHeuristics(crawl, pending);
 
     for (const it of items) {
       const label = it.status === "fixed" ? "Fixed" : it.status === "partial" ? "Partly fixed" : "Still open";
@@ -254,7 +258,7 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
     const open = items.filter((i) => i.status === "open").length;
     const partial = items.filter((i) => i.status === "partial").length;
     const fixed = items.filter((i) => i.status === "fixed").length;
-    const allClear = open === 0 && partial <= Math.floor(items.length * 0.15);
+    const allClear = items.length > 0 && open === 0 && partial <= Math.floor(items.length * 0.15);
     const scores = rescore(report, items);
     if (allClear) scores.after.overall = Math.max(scores.after.overall, 90);
 
@@ -277,7 +281,7 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
       domain: report.domain,
       createdAt: new Date().toISOString(),
       baselineDate: report.createdAt,
-      mode: groqEnabled() ? "ai" : "demo",
+      mode: aiEnabled() ? "ai" : "demo",
       items,
       ...scores,
       allClear,
@@ -290,9 +294,9 @@ export async function runRecheck(token: string, emit: (e: RoastEvent) => void): 
     list.push({ id: rc.id, createdAt: rc.createdAt, overall: rc.after.overall, allClear, fixed, total: items.length });
     await setJSON(`rechecks:${report.id}`, list);
 
-    emit({ t: "done", id: report.id, overall: rc.after.overall, href: `/r/${report.id}/check/${rc.id}` });
+    emit({ t: "done", id: report.id, overall: rc.after.overall, href: `/r/${report.id}/check/${rc.id}?k=${checkKey}` });
   } catch (e) {
-    await store().set(`recheckrun:${token}`, "", 1); // release the lock so the buyer can retry
+    await store().del(`recheckrun:${token}`); // release the lock immediately so the buyer can retry
     throw e;
   }
 }

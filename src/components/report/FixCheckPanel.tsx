@@ -22,6 +22,7 @@ export function FixCheckPanel({
   charge?: string | null;
 }) {
   const last = history[history.length - 1];
+  const checkHref = (rid: string) => `/r/${reportId}/check/${rid}?k=${encodeURIComponent(accessKey)}`;
 
   if (last?.allClear) {
     return (
@@ -36,7 +37,7 @@ export function FixCheckPanel({
           </div>
         </div>
         <Link
-          href={`/r/${reportId}/check/${last.id}`}
+          href={checkHref(last.id)}
           className="inline-flex h-9 shrink-0 items-center rounded-md border border-[#abefc6] bg-white px-3.5 text-[13px] font-medium text-[#054f31] hover:bg-[#ecfdf3]"
         >
           View fix check
@@ -66,7 +67,7 @@ export function FixCheckPanel({
             .reverse()
             .map((h) => (
               <li key={h.id}>
-                <Link href={`/r/${reportId}/check/${h.id}`} className="flex items-center justify-between gap-4 px-6 py-3 text-[13px] hover:bg-[#fafbfc]">
+                <Link href={checkHref(h.id)} className="flex items-center justify-between gap-4 px-6 py-3 text-[13px] hover:bg-[#fafbfc]">
                   <span className="text-ink-2">Fix check · {fmt(h.createdAt)}</span>
                   <span className="text-muted">
                     {h.fixed}/{h.total} fixed · <span className="font-medium text-ink">{h.overall}</span>/100

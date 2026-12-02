@@ -65,11 +65,22 @@ function isPrivateIPv4(ip: string): boolean {
 }
 
 function isPrivateIP(ip: string): boolean {
-  if (net.isIPv4(ip)) return isPrivateIPv4(ip);
-  const v6 = ip.toLowerCase();
-  if (v6 === "::" || v6 === "::1") return true;
-  if (v6.startsWith("::ffff:")) return isPrivateIPv4(v6.slice(7));
-  return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(v6);
+  const raw = ip.replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
+  if (net.isIPv4(raw)) return isPrivateIPv4(raw);
+  if (raw === "::" || raw === "::1" || /^0+(:0+){7}$/.test(raw) || /^0+(:0+){6}:0*1$/.test(raw)) return true;
+  if (raw.startsWith("::ffff:")) {
+    const mapped = raw.slice(7);
+    if (net.isIPv4(mapped)) return isPrivateIPv4(mapped);
+    const hex = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hex) {
+      const hi = parseInt(hex[1], 16);
+      const lo = parseInt(hex[2], 16);
+      return isPrivateIPv4(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`);
+    }
+    return true;
+  }
+  if (raw.startsWith("64:ff9b::")) return true;
+  return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(raw);
 }
 
 // Public DNS fallback for when the OS resolver is flaky (common on hotspots and some hosts).
@@ -80,14 +91,19 @@ type Addr = { address: string; family: number };
 
 /** Resolves a hostname and refuses anything that points at a private or internal network. */
 async function resolvePublic(hostname: string): Promise<Addr[]> {
+  const cleanHost = hostname.replace(/^\[|\]$/g, "");
+  if (net.isIP(cleanHost)) {
+    if (isPrivateIP(cleanHost)) throw new CrawlError("That address isn't a public website.");
+    return [{ address: cleanHost, family: net.isIPv4(cleanHost) ? 4 : 6 }];
+  }
   let addrs: Addr[] = [];
   try {
-    addrs = await lookup(hostname, { all: true });
+    addrs = await lookup(cleanHost, { all: true });
   } catch {
-    const [v4, v6] = await Promise.all([publicResolver.resolve4(hostname).catch(() => []), publicResolver.resolve6(hostname).catch(() => [])]);
+    const [v4, v6] = await Promise.all([publicResolver.resolve4(cleanHost).catch(() => []), publicResolver.resolve6(cleanHost).catch(() => [])]);
     addrs = [...v4.map((address) => ({ address, family: 4 })), ...v6.map((address) => ({ address, family: 6 }))];
   }
-  if (!addrs.length) throw new CrawlError(`We couldn't find ${hostname}. Check the spelling?`);
+  if (!addrs.length) throw new CrawlError(`We couldn't find ${cleanHost}. Check the spelling?`);
   if (addrs.some((a) => isPrivateIP(a.address))) throw new CrawlError("That address isn't a public website.");
   return addrs;
 }
@@ -172,14 +188,31 @@ export async function safeFetch(start: URL, timeoutMs = TIMEOUT_MS): Promise<Fet
     }
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       clearTimeout(timer);
-      const next = new URL(res.headers.get("location")!, url);
-      if (!["http:", "https:"].includes(next.protocol)) throw new CrawlError("The site redirected somewhere odd.", 422);
+      await res.body?.cancel().catch(() => {});
+      let next: URL;
+      try {
+        next = new URL(res.headers.get("location")!, url);
+      } catch {
+        throw new CrawlError("The site redirected somewhere odd.", 422);
+      }
+      if (
+        !["http:", "https:"].includes(next.protocol) ||
+        next.username ||
+        next.password ||
+        (next.port && !["80", "443"].includes(next.port))
+      ) {
+        throw new CrawlError("The site redirected somewhere odd.", 422);
+      }
       url = next;
       continue;
     }
     const type = res.headers.get("content-type") || "";
     if (!type.includes("html")) {
       clearTimeout(timer);
+      await res.body?.cancel().catch(() => {});
+      if (res.status >= 400) {
+        return { finalUrl: url, html: "", status: res.status, ms: Date.now() - t0, bytes: 0 };
+      }
       throw new CrawlError("That URL isn't a web page.", 422);
     }
     const { text, bytes } = await readCapped(res as never);
@@ -245,6 +278,29 @@ const PRICE_RE = /[$€£]\s?\d[\d,.]*(?![\d,.])(?!\s?(?:m|mm|mn|b|bn|million|bi
 
 const TRUST_RE =
   /(trusted by|loved by|used by|customers|testimonial|reviews?|rated|\d+(\.\d)?\s?\/\s?5|★|stars?|case stud|soc ?2|gdpr|hipaa|iso ?27001|money[- ]back|guarantee|secure|encrypted|backed by|y combinator|as seen (in|on)|featured (in|on))/gi;
+const NUMBER_RE = /\b\d[\d,.]*\s?(?:k|m|\+|%|x)\+?(?:\s(?:users|customers|teams|companies|founders|downloads|reviews|hours|revenue))?/gi;
+
+function extractPrices(text: string): string[] {
+  // Prices only. "$19M led by NEA" or "$2B processed" are funding and volume figures, not a plan price.
+  // A capital M or B straight after the digits ("$19MProduct", from joined-up text) is still a funding figure.
+  return uniq(
+    [...text.matchAll(PRICE_RE)].filter((m) => !/^[MB]/.test(text.slice((m.index ?? 0) + m[0].length))).map((m) => m[0]),
+    10,
+  );
+}
+
+function samePage(a: string, b: string): boolean {
+  try {
+    const ua = new URL(a);
+    const ub = new URL(b);
+    return (
+      ua.hostname.replace(/^www\./, "").toLowerCase() === ub.hostname.replace(/^www\./, "").toLowerCase() &&
+      ua.pathname.replace(/\/+$/, "") === ub.pathname.replace(/\/+$/, "")
+    );
+  } catch {
+    return a === b;
+  }
+}
 
 function clean(s: string) {
   return s.replace(/\s+/g, " ").trim();
@@ -324,16 +380,18 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
     }
   }
 
-  const host = pageUrl.hostname.replace(/^www\./, "");
+  const host = pageUrl.hostname.replace(/^www\./, "").toLowerCase();
   const internalLinks = allLinks.filter((l) => {
     try {
-      return new URL(l.href).hostname.replace(/^www\./, "") === host;
+      return new URL(l.href).hostname.replace(/^www\./, "").toLowerCase() === host && !samePage(l.href, pageUrl.toString());
     } catch {
       return false;
     }
   });
-  const findInternal = (re: RegExp) =>
-    internalLinks.find((l) => re.test(new URL(l.href).pathname) || re.test(l.text.toLowerCase()))?.href || null;
+  const findInternal = (exactPathRe: RegExp, looseRe: RegExp) =>
+    internalLinks.find((l) => exactPathRe.test(new URL(l.href).pathname))?.href ||
+    internalLinks.find((l) => looseRe.test(new URL(l.href).pathname) || looseRe.test(l.text))?.href ||
+    null;
 
   const images = $("img");
   const imagesMissingAlt = images.filter((_, el) => !($(el).attr("alt") || "").trim()).length;
@@ -412,13 +470,8 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
   const allTextLower = bodyText.toLowerCase();
 
   const trustPhrases = uniq((bodyText.match(TRUST_RE) || []).map((s) => s.toLowerCase()), 12);
-  // Prices only. "$19M led by NEA" or "$2B processed" are funding and volume figures, not a plan price.
-  // A capital M or B straight after the digits ("$19MProduct", from joined-up text) is still a funding figure.
-  const priceMentions = uniq(
-    [...bodyText.matchAll(PRICE_RE)].filter((m) => !/^[MB]/.test(bodyText.slice(m.index + m[0].length))).map((m) => m[0]),
-    10,
-  );
-  const numbers = uniq(bodyText.match(/\b\d[\d,.]*\s?(?:k|m|\+|%|x)\+?(?:\s(?:users|customers|teams|companies|founders|downloads|reviews|hours|revenue))?/gi) || [], 10);
+  const priceMentions = extractPrices(bodyText);
+  const numbers = uniq(bodyText.match(NUMBER_RE) || [], 10);
 
   return {
     url: pageUrl.toString(),
@@ -460,8 +513,8 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
     trustPhrases,
     numbers,
     internal: {
-      pricing: findInternal(/pricing|plans/),
-      about: findInternal(/about|team|company/),
+      pricing: findInternal(/^\/(pricing|plans)(\/|$)/i, /pricing|plans/i),
+      about: findInternal(/^\/(about|team|company)(\/|$)/i, /about|team|company/i),
     },
     compareLinks,
     logoNames,
@@ -472,19 +525,92 @@ export function extract(html: string, pageUrl: URL, meta: { status: number; ms: 
 // ── JS-rendered fallback ─────────────────────────────────────────────
 
 async function readerFallback(url: URL): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20_000);
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 20_000);
     const headers: Record<string, string> = { Accept: "text/plain", "X-Return-Format": "markdown" };
     if (process.env.JINA_API_KEY) headers.Authorization = `Bearer ${process.env.JINA_API_KEY}`;
     const res = await fetch(`https://r.jina.ai/${url.toString()}`, { headers, signal: ctrl.signal, cache: "no-store" });
-    clearTimeout(timer);
     if (!res.ok) return null;
-    const text = await res.text();
-    return text.slice(0, 9000);
+    const text = (await res.text()).trim();
+    return text.length >= 120 ? text.slice(0, 9000) : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+function stripMd(s: string): string {
+  return clean(
+    s
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, " $1 ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, " $1 ")
+      .replace(/[*_`~]/g, ""),
+  );
+}
+
+/**
+ * When a SPA returned an empty HTML shell and Jina Reader rendered it, backfill headings, CTAs,
+ * prices, trust signals, internal links and plain text so market discovery and scoring work properly.
+ */
+function enrichFromRendered(home: PageData, renderedText: string, pageUrl: URL): PageData {
+  const titleMatch = renderedText.match(/^Title:\s*(.+)$/m);
+  const bodyMd = renderedText.replace(/^[\s\S]*?Markdown Content:\s*\n/i, "");
+  const lines = bodyMd.split(/\r?\n/);
+
+  const mdHeadings = (prefix: string, max: number, maxLen = 160) =>
+    uniq(
+      lines
+        .filter((l) => l.startsWith(prefix) && !l.startsWith(prefix + "#"))
+        .map((l) => stripMd(l.slice(prefix.length)).slice(0, maxLen))
+        .filter((t) => t.length > 1),
+      max,
+    );
+
+  const mdLinks: { text: string; href: string }[] = [];
+  for (const m of bodyMd.matchAll(/\[([^\]]{1,80})\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g)) {
+    try {
+      mdLinks.push({ text: stripMd(m[1]), href: new URL(m[2], pageUrl).toString() });
+    } catch {}
+  }
+
+  const host = pageUrl.hostname.replace(/^www\./, "").toLowerCase();
+  const internalMd = mdLinks.filter((l) => {
+    try {
+      return new URL(l.href).hostname.replace(/^www\./, "").toLowerCase() === host && !samePage(l.href, pageUrl.toString());
+    } catch {
+      return false;
+    }
+  });
+  const findMdInternal = (exactPathRe: RegExp, looseRe: RegExp) =>
+    internalMd.find((l) => exactPathRe.test(new URL(l.href).pathname))?.href ||
+    internalMd.find((l) => looseRe.test(new URL(l.href).pathname) || looseRe.test(l.text))?.href ||
+    null;
+
+  const plainText = stripMd(bodyMd.replace(/^#{1,6}\s+/gm, ""));
+  const lower = plainText.toLowerCase();
+
+  return {
+    ...home,
+    title: home.title || clean(titleMatch?.[1] || "").slice(0, 200),
+    h1: home.h1.length ? home.h1 : mdHeadings("# ", 4),
+    h2: home.h2.length ? home.h2 : mdHeadings("## ", 14),
+    h3: home.h3.length ? home.h3 : mdHeadings("### ", 16, 120),
+    ctas: home.ctas.length ? home.ctas : uniq(mdLinks.map((l) => l.text).filter((t) => t.length > 1 && t.length < 40 && CTA_RE.test(t)), 12),
+    bodyText: plainText.slice(0, 9000) || home.bodyText,
+    wordCount: Math.max(home.wordCount, plainText.split(" ").filter(Boolean).length),
+    priceMentions: uniq([...home.priceMentions, ...extractPrices(plainText)], 10),
+    trustPhrases: uniq([...home.trustPhrases, ...(plainText.match(TRUST_RE) || []).map((s) => s.toLowerCase())], 12),
+    numbers: uniq([...home.numbers, ...(plainText.match(NUMBER_RE) || [])], 10),
+    hasPrivacy: home.hasPrivacy || mdLinks.some((l) => /privacy|\/legal|\/policies|gdpr/i.test(l.href)) || /\bprivacy policy\b/.test(lower),
+    hasTerms: home.hasTerms || mdLinks.some((l) => /terms|\/tos\b|\/legal|\/policies/i.test(l.href)) || /\bterms of (service|use)\b/.test(lower),
+    hasContact: home.hasContact || mdLinks.some((l) => /^mailto:|contact|support/i.test(l.href)) || /contact|support@/.test(lower),
+    internal: {
+      pricing: home.internal.pricing || findMdInternal(/^\/(pricing|plans)(\/|$)/i, /pricing|plans/i),
+      about: home.internal.about || findMdInternal(/^\/(about|team|company)(\/|$)/i, /about|team|company/i),
+    },
+  };
 }
 
 // ── Public entry ─────────────────────────────────────────────────────
@@ -500,31 +626,33 @@ export async function crawlSite(url: URL): Promise<CrawlResult> {
   if (first.status >= 400) {
     throw new CrawlError(`${first.finalUrl.hostname} returned an error (${first.status}). Is the site up?`, 422);
   }
-  const home = extract(first.html, first.finalUrl, { status: first.status, ms: first.ms, bytes: first.bytes });
+  let home = extract(first.html, first.finalUrl, { status: first.status, ms: first.ms, bytes: first.bytes });
+  let renderedText: string | null = null;
+
+  if (home.likelyJsRendered) {
+    renderedText = await readerFallback(first.finalUrl);
+    if (!renderedText) {
+      throw new CrawlError("Your site renders entirely in JavaScript and we couldn't read it. Try again in a minute.", 422);
+    }
+    home = enrichFromRendered(home, renderedText, first.finalUrl);
+  }
 
   const extras = (["pricing", "about"] as const)
     .map((kind) => ({ kind, href: home.internal[kind] }))
-    .filter((x): x is { kind: "pricing" | "about"; href: string } => !!x.href && x.href !== home.url);
+    .filter((x): x is { kind: "pricing" | "about"; href: string } => !!x.href && !samePage(x.href, home.url));
 
-  const [extraPages, renderedText] = await Promise.all([
-    Promise.all(
-      extras.map(async ({ kind, href }) => {
-        try {
-          const f = await safeFetch(new URL(href), 8000);
-          if (f.status >= 400) return null;
-          const p = extract(f.html, f.finalUrl, { status: f.status, ms: f.ms, bytes: f.bytes });
-          return { kind, url: p.url, h1: p.h1, h2: p.h2.slice(0, 8), text: p.bodyText.slice(0, 2500), priceMentions: p.priceMentions };
-        } catch {
-          return null;
-        }
-      }),
-    ).then((r) => r.filter((x): x is NonNullable<typeof x> => !!x)),
-    home.likelyJsRendered ? readerFallback(first.finalUrl) : Promise.resolve(null),
-  ]);
-
-  if (home.likelyJsRendered && !renderedText) {
-    throw new CrawlError("Your site renders entirely in JavaScript and we couldn't read it. Try again in a minute.", 422);
-  }
+  const extraPages = await Promise.all(
+    extras.map(async ({ kind, href }) => {
+      try {
+        const f = await safeFetch(new URL(href), 8000);
+        if (f.status >= 400) return null;
+        const p = extract(f.html, f.finalUrl, { status: f.status, ms: f.ms, bytes: f.bytes });
+        return { kind, url: p.url, h1: p.h1, h2: p.h2.slice(0, 8), text: p.bodyText.slice(0, 2500), priceMentions: p.priceMentions };
+      } catch {
+        return null;
+      }
+    }),
+  ).then((r) => r.filter((x): x is NonNullable<typeof x> => !!x));
 
   return { home, extraPages, renderedText };
 }

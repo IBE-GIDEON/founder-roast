@@ -3,8 +3,8 @@
 Paste a startup URL. AI reads the site and its competitors live, then returns a score, a shareable roast, and (paid) the full teardown.
 
 - **Free:** overall score, verdict, roast line, first blind spot, competitor logos, the full "what we checked" log, a watermarked share card.
-- **Full report ($39):** 3 blind spots with evidence, a competitor teardown, four scores with every issue and fix, a growth plan, a rewritten hero, and a PDF.
-- **Fix check ($15):** re-checks only the original findings. It never invents new problems. If everything is fixed, the site is marked up to date, no more checks can be sold for it, and $7.50 is refunded automatically through Paystack.
+- **Full report ($19):** 3 blind spots with evidence, a competitor teardown, four scores with every issue and fix, a growth plan, a rewritten hero, and a PDF.
+- **Fix check ($9):** re-checks only the original findings. It never invents new problems. If everything is fixed, the site is marked up to date, no more checks can be sold for it, and $4.50 is refunded automatically through Paystack.
 - **One roast per site:** repeat visitors get the original roast (180 days), not a fresh set of findings.
 
 ## What you need to launch
@@ -82,7 +82,7 @@ This writes `roasts-YYYY-MM-DD.md` with ready-to-post drafts. The founder's X ha
 
 ## Prices
 
-Set `PRICE_USD_CENTS` (default 4900 = $49) and `RECHECK_PRICE_USD_CENTS` (default 1500 = $15). When Paystack charges another currency, the amount is converted live (cached 6 hours, `USD_RATE` as fallback) and the checkout shows what will be billed. The fix-check refund is always half of what was paid. `/api/health` shows today's shown and charged prices.
+Set `PRICE_USD_CENTS` (default 1900 = $19) and `RECHECK_PRICE_USD_CENTS` (default 900 = $9). When Paystack charges another currency, the amount is converted live (cached 6 hours, `USD_RATE` as fallback) and the checkout shows what will be billed. The fix-check refund is always half of what was paid. `/api/health` shows today's shown and charged prices.
 
 ## Project map
 

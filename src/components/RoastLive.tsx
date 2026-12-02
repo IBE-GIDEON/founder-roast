@@ -38,12 +38,13 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
   const [finished, setFinished] = useState<{ id: string; overall: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [retry, setRetry] = useState(host);
+  const [retry, setRetry] = useState(url.replace(/^https?:\/\//i, "") || host);
 
   const queue = useRef<Ev[]>([]);
   const started = useRef(false);
   const cached = useRef(false);
   const streamEnded = useRef(false);
+  const failed = useRef(false);
   const keyRef = useRef(0);
   const logRef = useRef<HTMLOListElement>(null);
 
@@ -51,6 +52,11 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    const failNow = (msg: string) => {
+      failed.current = true;
+      queue.current = [];
+      setError(msg);
+    };
     (async () => {
       try {
         const res = await fetch(check ? "/api/recheck" : "/api/roast", {
@@ -60,13 +66,33 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
         });
         if (!res.ok || !res.body) {
           const j = (await res.json().catch(() => ({}))) as { error?: string };
-          queue.current.push({ t: "error", error: j.error || "Something went wrong. Try again." });
+          failNow(j.error || "Something went wrong. Try again.");
           return;
         }
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = "";
         let sawEnd = false;
+        const handleLine = (raw: string) => {
+          if (!raw) return;
+          let ev: Ev;
+          try {
+            ev = JSON.parse(raw) as Ev;
+          } catch {
+            return;
+          }
+          if (ev.t === "meta") {
+            cached.current = ev.cached;
+            setHost(ev.domain);
+          }
+          if (ev.t === "error") {
+            sawEnd = true;
+            failNow(ev.error);
+            return;
+          }
+          if (ev.t === "done") sawEnd = true;
+          queue.current.push(ev);
+        };
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -75,19 +101,14 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
           while ((i = buf.indexOf("\n")) >= 0) {
             const raw = buf.slice(0, i).trim();
             buf = buf.slice(i + 1);
-            if (!raw) continue;
-            const ev = JSON.parse(raw) as Ev;
-            if (ev.t === "meta") {
-              cached.current = ev.cached;
-              setHost(ev.domain);
-            }
-            if (ev.t === "done" || ev.t === "error") sawEnd = true;
-            queue.current.push(ev);
+            handleLine(raw);
           }
         }
-        if (!sawEnd) queue.current.push({ t: "error", error: "The connection dropped before your roast finished. Try again." });
+        buf += dec.decode();
+        if (buf.trim()) handleLine(buf.trim());
+        if (!sawEnd) failNow("The connection dropped before your roast finished. Try again.");
       } catch {
-        queue.current.push({ t: "error", error: "We couldn't reach the roaster. Check your connection and try again." });
+        failNow("We couldn't reach the roaster. Check your connection and try again.");
       } finally {
         streamEnded.current = true;
       }
@@ -98,7 +119,7 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
   useEffect(() => {
     let alive = true;
     (async () => {
-      while (alive) {
+      while (alive && !failed.current) {
         const ev = queue.current.shift();
         if (!ev) {
           await sleep(120);
@@ -204,11 +225,23 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
       {/* header */}
       <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`} alt="" width={20} height={20} className="h-5 w-5 rounded-sm" referrerPolicy="no-referrer" />
+          {host ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`} alt="" width={20} height={20} className="h-5 w-5 rounded-sm" referrerPolicy="no-referrer" />
+          ) : (
+            <span className="shimmer h-5 w-5 shrink-0 rounded-sm" aria-hidden="true" />
+          )}
           <div className="min-w-0">
             <p className="truncate text-[14px] font-semibold text-ink">
-              {isCheck ? (finished ? `Fix check done: ${host}` : `Checking your fixes on ${host}`) : finished ? `Roast ready: ${host}` : `Roasting ${host}`}
+              {isCheck
+                ? finished
+                  ? `Fix check done: ${host}`
+                  : host
+                    ? `Checking your fixes on ${host}`
+                    : "Starting your fix check"
+                : finished
+                  ? `Roast ready: ${host}`
+                  : `Roasting ${host}`}
             </p>
             <p className="truncate text-[12px] text-muted">
               {isCheck
@@ -277,7 +310,7 @@ export function RoastLive({ url = "", check }: { url?: string; check?: string })
               <li className="flex gap-3 py-2.5">
                 <CircleDashed size={16} className="mt-[1px] animate-spin text-[#5f97e3]" style={{ animationDuration: "1.6s" }} />
                 <p className="text-[13.5px] font-medium text-ink">
-                  Connecting to {host}
+                  {host ? `Connecting to ${host}` : isCheck ? "Loading your fix check" : "Connecting"}
                   <span className="text-faint">…</span>
                 </p>
               </li>

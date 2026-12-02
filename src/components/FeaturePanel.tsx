@@ -15,7 +15,6 @@ import {
   Quote,
   Rocket,
   Search,
-  Smartphone,
   Star,
   Swords,
   Tag,

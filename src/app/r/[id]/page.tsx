@@ -69,6 +69,10 @@ export default async function ReportPage({ params, searchParams }: Props) {
       <div role="alert" className="rounded-lg border border-[#fedf89] bg-[#fffcf5] px-5 py-3.5 text-[13.5px] text-[#b54708]">
         We couldn&apos;t verify that payment yet. If you were charged, refresh in a few seconds or check your email.
       </div>
+    ) : sp.canceled === "1" ? (
+      <div role="status" className="rounded-lg border border-line bg-white px-5 py-3.5 text-[13.5px] text-muted">
+        Checkout canceled. You weren&apos;t charged.
+      </div>
     ) : null;
 
   return (

@@ -5,6 +5,29 @@ export const CURRENCY = (process.env.PAYSTACK_CURRENCY || "USD").toUpperCase();
 /** True when Paystack charges in dollars, so the price shown is exactly the price charged. */
 export const CHARGES_IN_USD = CURRENCY === "USD";
 
+const CURRENCY_NAMES: Record<string, string> = {
+  USD: "US dollars",
+  NGN: "Nigerian naira",
+  GHS: "Ghanaian cedis",
+  ZAR: "South African rand",
+  KES: "Kenyan shillings",
+};
+
+/** Human-readable plural name of the charge currency, e.g. "Nigerian naira" or "Ghanaian cedis". */
+export const CURRENCY_NAME = (() => {
+  if (CURRENCY_NAMES[CURRENCY]) return CURRENCY_NAMES[CURRENCY];
+  try {
+    return new Intl.DisplayNames(["en-US"], { type: "currency" }).of(CURRENCY) || CURRENCY;
+  } catch {
+    return CURRENCY;
+  }
+})();
+
+const positiveInt = (raw: string | undefined, fallback: number) => {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+};
+
 const format = (currency: string, cents: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -26,11 +49,11 @@ export const withUsd = (cents: number, usdCents: number) => (CHARGES_IN_USD ? mo
 // converted at the day's rate (see pricing.ts).
 
 /** First full report. */
-export const PRICE_USD_CENTS = Number(process.env.PRICE_USD_CENTS || 4900);
+export const PRICE_USD_CENTS = positiveInt(process.env.PRICE_USD_CENTS, 1900);
 export const PRICE_LABEL = usd(PRICE_USD_CENTS);
 
 /** Fix check: re-verifies the original findings only. Half is refunded when everything is fixed. */
-export const RECHECK_USD_CENTS = Number(process.env.RECHECK_PRICE_USD_CENTS || 1500);
+export const RECHECK_USD_CENTS = positiveInt(process.env.RECHECK_PRICE_USD_CENTS, 900);
 export const RECHECK_LABEL = usd(RECHECK_USD_CENTS);
 export const RECHECK_REFUND_USD_CENTS = Math.floor(RECHECK_USD_CENTS / 2);
 export const RECHECK_REFUND_LABEL = usd(RECHECK_REFUND_USD_CENTS);
@@ -43,12 +66,20 @@ export const CONTACT_LABEL = process.env.NEXT_PUBLIC_CONTACT_LABEL || "founderro
 
 export const IS_PROD = process.env.NODE_ENV === "production";
 
+function normalizeOrigin(raw: string | undefined): string | null {
+  const trimmed = raw?.trim().replace(/\/+$/, "");
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    return new URL(candidate).origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Configured site URL, else Vercel's production URL, else null. */
 export function configuredSiteUrl(): string | null {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
-  if (configured) return configured;
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  return vercel ? `https://${vercel}` : null;
+  return normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL) || normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL);
 }
 
 /** Absolute base URL: configured site URL first, otherwise the request's own origin. */

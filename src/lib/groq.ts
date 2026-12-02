@@ -14,6 +14,7 @@ const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 export class AnalyzeError extends Error {}
 
 export const groqEnabled = () => !!process.env.GROQ_API_KEY;
+export const aiEnabled = () => groqEnabled() || !!extra();
 
 export const MODELS = {
   /** Landing-page roast: the sharpest model. */
@@ -105,9 +106,19 @@ async function call(
 function parseJSON<T>(content: string): T {
   const cleaned = content
     .replace(/<think>[\s\S]*?<\/think>/g, "")
-    .replace(/^\s*```(?:json)?|```\s*$/g, "")
+    .replace(/<think>[\s\S]*$/g, "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
     .trim();
-  return JSON.parse(cleaned) as T;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1)) as T;
+    throw new SyntaxError("Invalid JSON response from model");
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -140,13 +151,14 @@ export async function groqJSON<T = Record<string, unknown>>(
 
   for (let round = 0; round < 4 && Date.now() < deadline; round++) {
     let soonest = Infinity;
-    const onGroq = order.map((m) => ({ p: groq(), model: m }));
+    const onGroq = groqEnabled() ? order.map((m) => ({ p: groq(), model: m })) : [];
     const second = ex ? [{ p: ex.provider, model: ex.model }] : [];
     // Preferred: second engine first. Otherwise: our first-choice Groq model, then the second engine
     // (better than dropping to a smaller Groq model), then the remaining Groq models.
     const attempts: { p: Provider; model: string }[] = opts.preferSecond
       ? [...second, ...onGroq]
       : [...onGroq.slice(0, 1), ...second, ...onGroq.slice(1)];
+    if (!attempts.length) throw new AnalyzeError("No AI engine is configured.");
 
     for (const { p, model } of attempts) {
       if (Date.now() >= deadline) break;
@@ -163,7 +175,7 @@ export async function groqJSON<T = Record<string, unknown>>(
         }
       }
       console.error("[llm]", p.name, model, res.status, res.error);
-      if (res.status === 401 && p.name === "groq") throw new AnalyzeError("Groq rejected the API key.");
+      if (res.status === 401 && p.name === "groq" && !second.length) throw new AnalyzeError("Groq rejected the API key.");
       if (res.status === 429 || res.status === 503) soonest = Math.min(soonest, (res.retryAfter || 5) * 1000);
     }
 

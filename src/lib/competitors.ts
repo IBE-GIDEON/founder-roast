@@ -1,6 +1,6 @@
 import "server-only";
 import { extract, safeFetch, type PageData } from "./crawl";
-import { groqEnabled, groqJSON, MODELS } from "./groq";
+import { aiEnabled, groqJSON, MODELS } from "./groq";
 import { logoFor, type Competitor, type PageSignals } from "./types";
 
 const FREE_RE = /\b(free (plan|tier|trial|forever|to start)|start (for )?free|try (it )?(for )?free|no credit card)\b/i;
@@ -134,7 +134,7 @@ function cleanDomain(d: string): string | null {
 }
 
 export async function guessMarket(home: PageData, ownDomain: string): Promise<MarketGuess> {
-  if (!groqEnabled()) {
+  if (!aiEnabled()) {
     const text = [home.title, home.metaDescription, ...home.h1, ...home.h2].join(" ");
     const hit = DEMO_MARKETS.find(([re]) => re.test(text));
     if (!hit) return { category: "Software", audience: "Businesses", seeds: [] };
@@ -202,7 +202,7 @@ const PLACEHOLDER_RE = /^(pardon our dust|coming soon|under construction|site (i
  * or null when the check couldn't run (then we keep everything rather than lose the comparison).
  */
 export async function sameMarket(comps: CompetitorRead[], startup: { name: string; summary: string; category: string; audience: string }): Promise<Set<string> | null> {
-  if (!comps.length || !groqEnabled()) return null;
+  if (!comps.length || !aiEnabled()) return null;
   const data = [
     `<data>`,
     `<startup name="${startup.name}" category="${startup.category}" audience="${startup.audience}">${startup.summary.slice(0, 300)}</startup>`,

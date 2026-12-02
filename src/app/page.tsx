@@ -23,7 +23,7 @@ import { Nav } from "@/components/Nav";
 import { RoastForm } from "@/components/RoastForm";
 import { SampleReport } from "@/components/SampleReport";
 import { roastCount } from "@/lib/reports";
-import { PRICE_LABEL, RECHECK_LABEL, RECHECK_REFUND_LABEL } from "@/lib/site";
+import { PRICE_LABEL, PRICE_USD_CENTS, RECHECK_LABEL, RECHECK_REFUND_LABEL } from "@/lib/site";
 
 export const revalidate = 300;
 
@@ -51,8 +51,8 @@ const STEPS = [
   },
   {
     icon: Wrench,
-    title: "Fix it and re-roast",
-    body: "Ship the top fixes, run it again and post the before and after.",
+    title: "Fix it and verify",
+    body: "Ship the top fixes, run a fix check on the original findings, and get half back when you clear them all.",
   },
 ];
 
@@ -209,13 +209,20 @@ export default async function Home() {
                 style={{ background: "radial-gradient(circle, rgba(141,186,240,.45), transparent 65%)" }}
                 aria-hidden="true"
               />
-              <div className="relative flex items-center justify-between">
+              <div className="relative flex items-center justify-between gap-2">
                 <p className="text-[14px] font-semibold">Full report</p>
-                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11.5px] font-medium text-white/80">Recommended</span>
+                <span className="rounded-full bg-sky-2/15 px-2.5 py-0.5 text-[11.5px] font-medium text-sky-2 ring-1 ring-inset ring-sky-2/25">
+                  Launch price
+                </span>
               </div>
-              <p className="relative mt-3 text-[40px] font-semibold leading-none tracking-display">
-                {PRICE_LABEL}
-                <span className="ml-1.5 text-[14px] font-normal text-white/50">one time</span>
+              <p className="relative mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 leading-none">
+                {PRICE_USD_CENTS < 4500 && (
+                  <span className="text-[22px] font-medium tracking-display text-white/40 line-through decoration-white/40" aria-label="Regular price $45">
+                    $45
+                  </span>
+                )}
+                <span className="text-[40px] font-semibold tracking-display">{PRICE_LABEL}</span>
+                <span className="text-[14px] font-normal text-white/50">one time</span>
               </p>
               <ul className="relative mt-6 flex-1 space-y-2.5 text-[14px] text-white/85">
                 {[

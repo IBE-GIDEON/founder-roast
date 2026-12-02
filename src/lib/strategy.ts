@@ -1,7 +1,7 @@
 import "server-only";
 import type { CompetitorRead, MarketGuess } from "./competitors";
-import { safeFetch, type CrawlResult } from "./crawl";
-import { groqEnabled, groqJSON, MODELS } from "./groq";
+import { CrawlError, safeFetch, type CrawlResult } from "./crawl";
+import { aiEnabled, groqJSON, MODELS } from "./groq";
 import type { FailedStartup, FeatureMap, IdeaRoast } from "./types";
 
 /**
@@ -25,8 +25,9 @@ const SHUTDOWN_RE =
   /\b(shut(ting)? down|sunset(ting|ted)?|no longer (available|operating|supported)|has been (acquired|discontinued)|we('|’)?re closing|we('|’)?ve closed|ceased operations|discontinued|end of life|farewell|goodbye|thank you for (all|the) )/i;
 
 /**
- * A graveyard entry must be provably dead: its domain is unreachable, errors, redirects to another company,
- * or shows a shutdown notice. A live product page means the model was wrong, so the entry is dropped.
+ * A graveyard entry must be provably dead: its domain is gone (DNS/404/410), redirects to another company,
+ * or shows a shutdown notice in its main content. Timeouts or bot-protection blocks (403/429/5xx) are
+ * inconclusive, so we never falsely mark a live startup dead.
  */
 async function confirmedDead(g: GraveCandidate): Promise<boolean> {
   const domain = g.domain.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
@@ -35,11 +36,15 @@ async function confirmedDead(g: GraveCandidate): Promise<boolean> {
     const f = await safeFetch(new URL(`https://${domain}`), 7000);
     const finalHost = f.finalUrl.hostname.replace(/^www\./, "");
     if (finalHost !== domain && !finalHost.endsWith(`.${domain}`)) return true; // redirects to an acquirer / elsewhere
-    if (f.status >= 400) return true;
-    const text = f.html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, " ").slice(0, 60_000);
+    if (f.status === 404 || f.status === 410) return true;
+    if (f.status >= 400) return false; // 403/429/5xx are often WAF/bot blocks or transient outages, not proof of shutdown
+    const mainHtml = f.html.replace(/<(script|style|noscript|nav|footer|header)\b[\s\S]*?<\/\1>/gi, " ");
+    const text = mainHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 15_000);
     return SHUTDOWN_RE.test(text);
-  } catch {
-    return true; // domain gone or unreachable
+  } catch (e) {
+    // Slow response / timeout isn't proof a company shut down.
+    if (e instanceof CrawlError && /took too long/i.test(e.message)) return false;
+    return true; // domain gone (DNS) or unreachable
   }
 }
 
@@ -203,7 +208,7 @@ function demoStrategy(c: CrawlResult, comps: CompetitorRead[]): Strategy {
       hardQuestion: comps[0] ? `Why would a ${comps[0].name} customer switch to you?` : "Who pays for this today, and how much?",
       risks: ["Crowded category", "Unclear differentiation", "Distribution depends on paid ads"],
     },
-    features: { yours: h.h3.slice(0, 6), gaps: [], unique: [] },
+    features: h.h3.length ? { yours: h.h3.slice(0, 6), gaps: [], unique: [] } : null,
     winners: comps.map((cp) => ({ domain: cp.domain, whyWinning: `${cp.name} owns a clear promise: "${cp.headline.slice(0, 80)}".` })),
     graveyard: [],
     graveyardDropped: 0,
@@ -211,7 +216,7 @@ function demoStrategy(c: CrawlResult, comps: CompetitorRead[]): Strategy {
 }
 
 export async function strategize(c: CrawlResult, comps: CompetitorRead[], market: MarketGuess): Promise<Strategy> {
-  if (!groqEnabled()) return demoStrategy(c, comps);
+  if (!aiEnabled()) return demoStrategy(c, comps);
   try {
     const raw = await groqJSON(SYSTEM, `<data>\n${dataBlock(c, comps, market)}\n</data>\n\nJSON only.`, {
       temperature: 0.3,

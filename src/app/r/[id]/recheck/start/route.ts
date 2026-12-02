@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { accessCookieName, isValidKey } from "@/lib/access";
+import { accessCookieName, accessKeyFor, isValidKey } from "@/lib/access";
 import { fulfilRecheck, validPayment } from "@/lib/fulfil";
 import { paystackEnabled, verifyTransaction } from "@/lib/paystack";
 import { createRecheckPayment } from "@/lib/recheck";
@@ -9,6 +9,18 @@ import { chargeCents } from "@/lib/pricing";
 import { baseUrl, IS_PROD } from "@/lib/site";
 
 export const runtime = "nodejs";
+
+function redirectWithAccess(id: string, destination: string) {
+  const res = NextResponse.redirect(destination, 303);
+  res.cookies.set(accessCookieName(id), accessKeyFor(id), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: IS_PROD,
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  return res;
+}
 
 /** Paystack returns fix-check buyers here (?reference=…). Verify, then start the live fix check. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -21,10 +33,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   if (url.searchParams.get("dev") === "1") {
     if (IS_PROD || paystackEnabled()) return fail();
-    const key = (await cookies()).get(accessCookieName(id))?.value;
+    const key = url.searchParams.get("k") || (await cookies()).get(accessCookieName(id))?.value;
     if (!isValidKey(id, key)) return fail();
     const pay = await createRecheckPayment({ reportId: id, reference: null, amount: await chargeCents("recheck"), dev: true });
-    return NextResponse.redirect(`${base}/roast?check=${pay.token}`, 303);
+    return redirectWithAccess(id, `${base}/roast?check=${pay.token}`);
   }
 
   const reference = url.searchParams.get("reference") || url.searchParams.get("trxref");
@@ -33,7 +45,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const v = await verifyTransaction(reference);
     if (!(await validPayment(v, "recheck", id))) return fail();
     const pay = await fulfilRecheck(v, base);
-    return NextResponse.redirect(`${base}/roast?check=${pay.token}`, 303);
+    return redirectWithAccess(id, `${base}/roast?check=${pay.token}`);
   } catch (e) {
     console.error("[recheck/start] verify failed", e);
     return fail();

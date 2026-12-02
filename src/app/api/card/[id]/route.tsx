@@ -12,11 +12,12 @@ async function fonts() {
   const dir = path.join(process.cwd(), "assets", "fonts");
   const load = async (w: 400 | 600 | 800) => ({ name: "Inter", data: await readFile(path.join(dir, `inter-${w}.woff`)), weight: w, style: "normal" as const });
   try {
-    fontsCache = await Promise.all([load(400), load(600), load(800)]);
+    const loaded = await Promise.all([load(400), load(600), load(800)]);
+    fontsCache = loaded;
+    return loaded;
   } catch {
-    fontsCache = [];
+    return [];
   }
-  return fontsCache;
 }
 
 /** Cloud silhouette from overlapping discs with top-lit shading (the OG renderer has no blur filter). */
@@ -111,7 +112,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
               <div style={{ display: "flex", fontSize: 24, color: "#98a1b0", marginTop: 6 }}>out of 100</div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", flex: 1, borderLeft: "2px solid #e6e9ef", paddingLeft: 40 }}>
-              <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: "#0e1116", letterSpacing: -1, lineHeight: 1.1 }}>{r.verdict}</div>
+              <div style={{ display: "flex", fontSize: 38, fontWeight: 800, color: "#0e1116", letterSpacing: -1, lineHeight: 1.1 }}>{r.verdict}</div>
               <div style={{ display: "flex", fontSize: 26, color: "#30363f", marginTop: 18, lineHeight: 1.4 }}>“{roast}”</div>
             </div>
           </div>
@@ -143,6 +144,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   const headers = new Headers(img.headers);
   headers.set("Cache-Control", "public, max-age=3600, s-maxage=86400");
-  if (download) headers.set("Content-Disposition", `attachment; filename="roast-${r.domain}.png"`);
+  const safeDomain = r.domain.replace(/[^a-z0-9.-]/gi, "-");
+  if (download) headers.set("Content-Disposition", `attachment; filename="roast-${safeDomain}.png"`);
   return new Response(img.body, { status: 200, headers });
 }

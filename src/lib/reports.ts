@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { analyze, companyName } from "./analyze";
 import { guessMarket, readCompetitor, sameMarket, signalsOf, type CompetitorRead } from "./competitors";
+import { aiEnabled } from "./groq";
 import { strategize } from "./strategy";
 import { cacheKeyFor, crawlSite, normalizeUrl } from "./crawl";
 import { getJSON, setJSON, store } from "./store";
@@ -13,6 +14,9 @@ const ID_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
  * changes are verified with a paid fix check against the original findings, never re-roasted from scratch.
  */
 const CACHE_TTL = 60 * 60 * 24 * 180;
+const DEMO_CACHE_TTL = 60 * 10;
+
+const inflight = new Map<string, Promise<Report>>();
 
 export function newId(len = 10): string {
   const bytes = randomBytes(len);
@@ -35,10 +39,13 @@ export async function roastCount(): Promise<number> {
   return Number((await store().get("stats:roasts")) || 0);
 }
 
-/** The roast of the same site from the last 24h, if any. */
+/** The cached roast of the same site, if any. Demo roasts are skipped once a real AI key is configured. */
 export async function findCachedReport(url: URL): Promise<Report | null> {
   const cachedId = await store().get(`cache:${cacheKeyFor(url)}`);
-  return cachedId ? getReport(cachedId) : null;
+  if (!cachedId) return null;
+  const report = await getReport(cachedId);
+  if (report?.mode === "demo" && aiEnabled()) return null;
+  return report;
 }
 
 // ── Live progress events (streamed to the browser as NDJSON) ─────────
@@ -122,15 +129,18 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
 
   // 2. Your market
   const market = await guessMarket(h, host);
-  emit({ t: "market", category: market.category, audience: market.audience });
-  step("Mapping your market", "info", `${market.category}${market.audience ? ` · for ${market.audience.toLowerCase()}` : ""}`);
+  if (market.category || market.audience) {
+    emit({ t: "market", category: market.category, audience: market.audience });
+    step("Mapping your market", "info", `${market.category}${market.audience ? ` · for ${market.audience.toLowerCase()}` : ""}`);
+  } else {
+    step("Mapping your market", "warn", "Couldn't map the category automatically; roasting your page directly");
+  }
 
   // Show four; read up to three more quietly as backups for any that are unreachable or the wrong business.
   const MAX_COMPS = 4;
   const seeds = market.seeds.slice(0, MAX_COMPS);
   const backups = market.seeds.slice(MAX_COMPS, MAX_COMPS + 3);
   for (const s of seeds) emit({ t: "competitor", domain: s.domain, name: s.name, logo: logoFor(s.domain), status: "found" });
-  if (seeds.length) step(`Found ${seeds.length} competitors`, "ok", seeds.map((s) => s.name).join(", "));
 
   const candidates = [...seeds, ...backups];
   const reads = await Promise.all(candidates.map((s) => readCompetitor(s)));
@@ -161,6 +171,7 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
   });
   const skipped = reached.filter((r) => !ok(r)).length;
   if (skipped) console.warn(`[market] skipped ${skipped} unrelated competitor site(s)`);
+  if (comps.length) step(`Found ${comps.length} competitor${comps.length === 1 ? "" : "s"}`, "ok", comps.map((c) => c.name).join(", "));
   for (const c of comps) {
     const s = c.signals;
     step(
@@ -209,12 +220,36 @@ export async function createReport(input: string, emit: Emit = () => {}): Promis
     },
   };
 
+  const ttl = report.mode === "demo" ? DEMO_CACHE_TTL : CACHE_TTL;
   await setJSON(`report:${report.id}`, report);
-  await store().set(`cache:${cacheKeyFor(url)}`, report.id, CACHE_TTL);
-  await store().set(`cache:${cacheKeyFor(new URL(h.url))}`, report.id, CACHE_TTL);
+  await store().set(`cache:${cacheKeyFor(url)}`, report.id, ttl);
+  await store().set(`cache:${cacheKeyFor(new URL(h.url))}`, report.id, ttl);
   await store().incr("stats:roasts", 60 * 60 * 24 * 3650);
   emit({ t: "done", id: report.id, overall: report.overall });
   return report;
+}
+
+/**
+ * Deduplicates concurrent roasts of the same URL on this instance so double-clicks or parallel
+ * requests don't crawl and bill the LLM twice.
+ */
+export async function runOrJoinReport(url: URL, emit?: Emit, fresh = false): Promise<{ report: Report; joined: boolean }> {
+  const key = cacheKeyFor(url);
+  if (!fresh) {
+    const running = inflight.get(key);
+    if (running) {
+      const report = await running;
+      if (emit) replay(report, emit);
+      return { report, joined: true };
+    }
+  }
+  const promise = createReport(url.toString(), emit);
+  inflight.set(key, promise);
+  try {
+    return { report: await promise, joined: false };
+  } finally {
+    if (inflight.get(key) === promise) inflight.delete(key);
+  }
 }
 
 export interface Purchase {
@@ -225,11 +260,11 @@ export interface Purchase {
   createdAt: string;
 }
 
-/** Records a purchase once. Returns true the first time a session is seen. */
+/** Records a purchase atomically once. Returns true only the first time a session is seen. */
 export async function recordPurchase(p: Purchase): Promise<boolean> {
   const key = `purchase:${p.sessionId}`;
-  if (await store().get(key)) return false;
-  await setJSON(key, p);
+  const first = await store().setNX(key, JSON.stringify(p), 60 * 60 * 24 * 3650);
+  if (!first) return false;
   await store().incr("stats:purchases", 60 * 60 * 24 * 3650);
   return true;
 }

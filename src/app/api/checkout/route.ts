@@ -24,9 +24,11 @@ export async function POST(req: Request) {
   const email = (body.email || "").trim().toLowerCase();
   const base = baseUrl(req);
 
+  let verifiedKey: string | undefined;
   if (kind === "recheck") {
     const key = body.k || (await cookies()).get(accessCookieName(report.id))?.value;
     if (!isValidKey(report.id, key)) return NextResponse.json({ error: "Unlock the full report first." }, { status: 403 });
+    verifiedKey = key!;
     if (await upToDate(report.id)) {
       return NextResponse.json({ error: "Your landing page is already up to date. No fix check needed." }, { status: 409 });
     }
@@ -37,10 +39,16 @@ export async function POST(req: Request) {
   if (!paystackEnabled()) {
     if (IS_PROD) return NextResponse.json({ error: "Payments aren't configured yet." }, { status: 503 });
     // Development only: skip payment so both paid flows can be tested end to end.
-    return NextResponse.json({ url: `${base}${returnPath}?dev=1` });
+    const qs = kind === "recheck" && verifiedKey ? `?dev=1&k=${encodeURIComponent(verifiedKey)}` : "?dev=1";
+    return NextResponse.json({ url: `${base}${returnPath}${qs}` });
   }
 
   if (!EMAIL_RE.test(email)) return NextResponse.json({ error: "Enter a valid email for your receipt." }, { status: 400 });
+
+  const cancelUrl =
+    kind === "recheck" && verifiedKey
+      ? `${base}/r/${report.id}?k=${encodeURIComponent(verifiedKey)}&canceled=1`
+      : `${base}/r/${report.id}?canceled=1`;
 
   try {
     const tx = await initializeTransaction({
@@ -48,6 +56,7 @@ export async function POST(req: Request) {
       amount: await chargeCents(kind),
       reference: newReference(kind, report.id),
       callbackUrl: `${base}${returnPath}`,
+      cancelUrl,
       metadata: { reportId: report.id, kind, domain: report.domain },
     });
     return NextResponse.json({ url: tx.authorizationUrl });

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { AnalyzeError } from "@/lib/analyze";
 import { CrawlError, normalizeUrl } from "@/lib/crawl";
-import { rateLimit } from "@/lib/rate-limit";
+import { isAdminRequest, rateLimit } from "@/lib/rate-limit";
 import { upToDate } from "@/lib/recheck";
-import { createReport, findCachedReport, replay, type RoastEvent } from "@/lib/reports";
+import { findCachedReport, replay, runOrJoinReport, type RoastEvent } from "@/lib/reports";
 import type { Report } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Send JSON: { url }" }, { status: 400 });
   }
 
-  const isAdmin = !!process.env.ADMIN_KEY && req.headers.get("x-admin-key") === process.env.ADMIN_KEY;
+  const isAdmin = isAdminRequest(req);
   const fresh = isAdmin && !!body.fresh;
   const wantsJson = new URL(req.url).searchParams.get("format") === "json";
 
@@ -53,7 +53,8 @@ export async function POST(req: Request) {
   const cached = fresh ? null : await findCachedReport(url).catch(() => null);
 
   if (!cached) {
-    const limit = Number(process.env.RATE_LIMIT_PER_HOUR || 5);
+    const rawLimit = Number(process.env.RATE_LIMIT_PER_HOUR);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 5;
     try {
       if ((await rateLimit(req, "roast", limit, 60 * 60)) < 0) {
         return NextResponse.json(
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
 
   if (wantsJson) {
     try {
-      const report = cached ?? (await createReport(url.toString()));
+      const report = cached ?? (await runOrJoinReport(url, undefined, fresh)).report;
       return NextResponse.json(summary(report, !!cached));
     } catch (e) {
       const { error, status } = errorMessage(e);
@@ -89,7 +90,7 @@ export async function POST(req: Request) {
       };
       try {
         if (cached) replay(cached, emit, passedOn);
-        else await createReport(url.toString(), emit);
+        else await runOrJoinReport(url, emit, fresh);
       } catch (e) {
         emit({ t: "error", error: errorMessage(e).error });
       } finally {

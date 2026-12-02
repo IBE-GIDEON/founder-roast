@@ -1,7 +1,7 @@
 import "server-only";
 import type { CompetitorRead, MarketGuess } from "./competitors";
 import type { CrawlResult, PageData } from "./crawl";
-import { AnalyzeError, groqEnabled, groqJSON, MODELS } from "./groq";
+import { aiEnabled, AnalyzeError, groqJSON, MODELS } from "./groq";
 import { IS_PROD } from "./site";
 import {
   SCORE_KEYS,
@@ -408,8 +408,8 @@ export function demoAnalysis(c: CrawlResult, comps: CompetitorRead[] = []): Anal
 
 export async function analyze(c: CrawlResult, comps: CompetitorRead[], market: MarketGuess): Promise<Analysis> {
   const fallback = demoAnalysis(c, comps);
-  if (!groqEnabled()) {
-    if (IS_PROD) throw new AnalyzeError("The roaster isn't configured yet (missing GROQ_API_KEY).");
+  if (!aiEnabled()) {
+    if (IS_PROD) throw new AnalyzeError("The roaster isn't configured yet (missing AI API key).");
     return fallback;
   }
   const user = `<site_data>\n<signals>\n${signalLines(c)}\n</signals>\n${pageDump(c)}\n${competitorDump(comps, market)}\n</site_data>\n\nRoast this landing page against its competitors. Find the aha moments. JSON only.`;
@@ -421,27 +421,39 @@ export async function analyze(c: CrawlResult, comps: CompetitorRead[], market: M
     model: MODELS.main,
     fallbackModel: MODELS.fast,
   });
-  return dropFalsePricingClaims(sanitize(raw, fallback, comps), str(raw.roastAlt, 280), c);
+  return dropFalsePricingClaims(sanitize(raw, fallback, comps), str(raw.roastAlt, 280), c, fallback);
 }
 
 /**
  * The model loves "your pricing is hidden", even when it was handed the prices. When we read prices on the
  * site, any such claim is false: drop it, and swap the roast for the alternate (or the best remaining finding).
  */
-function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult): Analysis {
+function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult, fallback: Analysis): Analysis {
   if (!pricesPublished(c)) return a;
   const ok = (s: string) => !claimsHiddenPricing(s);
   const blindSpots = a.blindSpots.filter((b) => ok(`${b.title} ${b.evidence}`));
+  const safeBlindSpots = blindSpots.length
+    ? blindSpots
+    : a.blindSpots.filter((b) => ok(b.title)).length
+      ? a.blindSpots.filter((b) => ok(b.title))
+      : fallback.blindSpots.filter((b) => ok(`${b.title} ${b.evidence}`));
   let roast = a.roast;
   if (!ok(roast)) {
-    const top = blindSpots[0];
+    const top = safeBlindSpots[0];
     roast = roastAlt && ok(roastAlt) ? roastAlt : top ? `${top.title}. ${top.fix}`.slice(0, 280) : a.roast;
     if (!ok(roast)) roast = `${a.verdict}. ${a.oneLiner}`;
   }
   const scores = { ...a.scores };
   for (const k of SCORE_KEYS) {
-    scores[k] = { ...scores[k], issues: scores[k].issues.filter(ok), fixes: scores[k].fixes.filter(ok) };
+    const issues = scores[k].issues.filter(ok);
+    const fixes = scores[k].fixes.filter(ok);
+    scores[k] = {
+      ...scores[k],
+      issues: issues.length ? issues : fallback.scores[k].issues.filter(ok),
+      fixes: fixes.length ? fixes : fallback.scores[k].fixes.filter(ok),
+    };
   }
+  const growth = a.growth.filter((g) => ok(`${g.title} ${g.detail}`));
   const comparison = a.comparison.filter((x) => ok(`${x.theyDoBetter} ${x.youDoBetter}`));
   const dropped = a.blindSpots.length - blindSpots.length + (roast !== a.roast ? 1 : 0);
   if (dropped) console.warn(`[analyze] dropped ${dropped} false "hidden pricing" claim(s)`);
@@ -449,9 +461,9 @@ function dropFalsePricingClaims(a: Analysis, roastAlt: string, c: CrawlResult): 
     ...a,
     roast,
     verdict: ok(a.verdict) ? a.verdict : "Strong page, softer edges",
-    blindSpots: blindSpots.length ? blindSpots : a.blindSpots.filter((b) => ok(b.title)),
+    blindSpots: safeBlindSpots,
     scores,
-    growth: a.growth.filter((g) => ok(`${g.title} ${g.detail}`)),
+    growth: growth.length ? growth : fallback.growth.filter((g) => ok(`${g.title} ${g.detail}`)),
     comparison: comparison.length ? comparison : a.comparison,
   };
 }

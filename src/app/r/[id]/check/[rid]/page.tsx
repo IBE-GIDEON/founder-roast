@@ -30,6 +30,7 @@ export default async function FixCheckPage({
 
   const key = k || (await cookies()).get(accessCookieName(id))?.value;
   if (!isValidKey(id, key)) notFound();
+  const reportHref = k ? `/r/${id}?k=${encodeURIComponent(k)}` : `/r/${id}`;
 
   const fixed = rc.items.filter((i) => i.status === "fixed");
   const partial = rc.items.filter((i) => i.status === "partial");
@@ -44,13 +45,13 @@ export default async function FixCheckPage({
           <div className="flex min-w-0 items-center gap-2.5 text-[13.5px]">
             <Logo />
             <span className="hidden text-faint sm:inline">/</span>
-            <Link href={`/r/${id}`} className="hidden truncate text-muted hover:text-ink sm:inline">
+            <Link href={reportHref} className="hidden truncate text-muted hover:text-ink sm:inline">
               {report.domain}
             </Link>
             <span className="hidden text-faint sm:inline">/</span>
             <span className="hidden font-medium text-ink sm:inline">Fix check</span>
           </div>
-          <Link href={`/r/${id}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-white px-3 text-[13px] font-medium text-ink-2 hover:bg-[#f7f8fa]">
+          <Link href={reportHref} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-white px-3 text-[13px] font-medium text-ink-2 hover:bg-[#f7f8fa]">
             <ArrowLeft size={14} /> Back to report
           </Link>
         </div>

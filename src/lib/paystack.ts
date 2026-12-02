@@ -39,6 +39,7 @@ export async function initializeTransaction(o: {
   amount: number; // smallest currency unit (cents / kobo)
   reference: string;
   callbackUrl: string;
+  cancelUrl?: string;
   metadata: { reportId: string; kind: Kind; domain: string };
 }): Promise<{ authorizationUrl: string; reference: string }> {
   const { ok, message, data } = await call<{ authorization_url?: string; reference?: string }>("POST", "/transaction/initialize", {
@@ -49,7 +50,7 @@ export async function initializeTransaction(o: {
     callback_url: o.callbackUrl,
     metadata: {
       ...o.metadata,
-      cancel_action: o.callbackUrl.replace(/\/(unlock|recheck\/start)$/, "?canceled=1"),
+      cancel_action: o.cancelUrl || o.callbackUrl.replace(/\/(unlock|recheck\/start)$/, "?canceled=1"),
       custom_fields: [{ display_name: "Report", variable_name: "report", value: `${o.metadata.domain} (${o.metadata.kind})` }],
     },
   });

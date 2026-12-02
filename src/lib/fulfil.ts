@@ -8,7 +8,7 @@ import { getReport, recordPurchase } from "./reports";
 
 /** Checks a verified Paystack payment really is the product it claims to be, for this report. */
 export async function validPayment(v: Verified, kind: "report" | "recheck", reportId: string) {
-  if (!(v.paid && v.kind === kind && v.reportId === reportId && v.currency === PAYSTACK_CURRENCY)) return false;
+  if (!(reportId && v.paid && v.kind === kind && v.reportId === reportId && v.currency === PAYSTACK_CURRENCY)) return false;
   return v.amount >= (await minimumCents(kind));
 }
 
