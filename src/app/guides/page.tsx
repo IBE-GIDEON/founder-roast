@@ -63,7 +63,7 @@ export default function GuidesHubPage() {
         <Nav />
       </div>
 
-      <main className="mx-auto max-w-[1080px] px-4 py-12 sm:px-6 sm:py-16">
+      <main id="main-content" className="mx-auto max-w-[1080px] px-4 py-12 sm:px-6 sm:py-16">
         <header className="max-w-[700px]">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-medium text-ink-2">
             <BookOpen size={13} className="text-[#2c5fa8]" aria-hidden="true" /> Founder CRO Playbooks

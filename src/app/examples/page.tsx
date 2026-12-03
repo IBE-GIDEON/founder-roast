@@ -15,21 +15,23 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: "Example Startup Landing Page Roasts & Teardowns",
   description:
-    "Browse 9 real startup landing page teardowns (Linear, PostHog, Stripe, Vercel, Resend, Cal.com, Notion, Loom & RelayNote) with scores, blind spots, and hero rewrites.",
+    "Browse 17 real startup landing page teardowns (Linear, Stripe, Vercel, PostHog, Figma, Supabase, Cursor, Raycast, Shopify & more) with scores, blind spots, and hero rewrites.",
   keywords: [
     "startup landing page teardowns",
     "SaaS landing page examples",
     "landing page roast examples",
     "Linear landing page teardown",
     "Stripe landing page breakdown",
-    "PostHog landing page critique",
+    "Figma landing page teardown",
+    "Supabase landing page critique",
+    "Cursor landing page analysis",
   ],
   alternates: { canonical: "/examples" },
   robots: { index: true, follow: true },
   openGraph: {
     title: "Example Startup Landing Page Roasts & Teardowns · Founder Roast",
     description:
-      "Inspect 9 detailed startup landing page roasts and conversion teardowns before running your own URL.",
+      "Inspect 17 detailed startup landing page roasts and conversion teardowns before running your own URL.",
     url: absoluteUrl("/examples"),
   },
 };
@@ -125,7 +127,7 @@ export default async function ExamplesPage() {
         <Nav />
       </div>
 
-      <main className="mx-auto max-w-[1120px] px-4 py-12 sm:px-6 sm:py-16">
+      <main id="main-content" className="mx-auto max-w-[1120px] px-4 py-12 sm:px-6 sm:py-16">
         {/* Header */}
         <header className="max-w-[700px]">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-medium text-ink-2">
@@ -240,6 +242,8 @@ export default async function ExamplesPage() {
                           alt=""
                           width={24}
                           height={24}
+                          loading="lazy"
+                          decoding="async"
                           className="h-6 w-6 shrink-0 rounded border border-line bg-white object-contain p-0.5"
                           referrerPolicy="no-referrer"
                         />

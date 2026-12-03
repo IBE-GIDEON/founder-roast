@@ -62,6 +62,7 @@ export default async function UseCasePage({ params }: Props) {
               name: u.title,
               description: u.metaDescription,
               url: absoluteUrl(canonicalPath),
+              screenshot: absoluteUrl(`${canonicalPath}/opengraph-image`),
             }),
             faqPageSchema(u.faqs),
             breadcrumbSchema([
@@ -103,7 +104,7 @@ export default async function UseCasePage({ params }: Props) {
         </div>
       </section>
 
-      <main className="mx-auto max-w-[1000px] space-y-14 px-4 py-14 sm:px-6 sm:py-16">
+      <main id="main-content" className="mx-auto max-w-[1000px] space-y-14 px-4 py-14 sm:px-6 sm:py-16">
         {/* Category conversion leaks */}
         <section aria-labelledby="leaks-heading">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-[#b42318]">Top conversion leaks</p>

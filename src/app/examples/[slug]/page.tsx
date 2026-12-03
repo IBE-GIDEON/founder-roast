@@ -97,7 +97,7 @@ export default async function TeardownDetailPage({ params }: Props) {
         <Nav />
       </div>
 
-      <main className="mx-auto max-w-[980px] px-4 py-10 sm:px-6 sm:py-14">
+      <main id="main-content" className="mx-auto max-w-[980px] px-4 py-10 sm:px-6 sm:py-14">
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
           <Link href="/" className="hover:text-ink">
@@ -122,6 +122,8 @@ export default async function TeardownDetailPage({ params }: Props) {
                   alt=""
                   width={20}
                   height={20}
+                  loading="lazy"
+                  decoding="async"
                   className="h-5 w-5 rounded border border-line bg-white p-0.5"
                   referrerPolicy="no-referrer"
                 />

@@ -5,17 +5,31 @@ import { CONTACT_EMAIL, CONTACT_LABEL, X_HANDLE } from "@/lib/site";
 export function Footer() {
   const cols: { title: string; links: { href: string; label: string; external?: boolean }[] }[] = [
     {
-      title: "Product",
+      title: "Product & Free Tools",
       links: [
         { href: "/#roast", label: "Roast my site" },
-        { href: "/examples", label: "Example roasts" },
         { href: "/r/sample", label: "Full sample report" },
+        { href: "/tools/headline-roaster", label: "Headline Roaster" },
+        { href: "/tools/cta-grader", label: "CTA Button Grader" },
+        { href: "/tools/serp-preview", label: "Google SERP Preview" },
+        { href: "/tools/pricing-page-audit", label: "Pricing Page Audit" },
         { href: "/#pricing", label: "Pricing" },
-        { href: "/#faq", label: "FAQ" },
       ],
     },
     {
-      title: "Use cases",
+      title: "Comparisons",
+      links: [
+        { href: "/vs/chatgpt-landing-page-audit", label: "vs. ChatGPT / Claude" },
+        { href: "/vs/cro-agency", label: "vs. CRO Agencies" },
+        { href: "/vs/manual-roast-services", label: "vs. Manual Roasts" },
+        { href: "/vs/hotjar-analytics", label: "vs. Hotjar / PostHog" },
+        { href: "/vs/wynter-message-testing", label: "vs. Wynter" },
+        { href: "/vs/lighthouse-pagespeed", label: "vs. Lighthouse" },
+        { href: "/vs", label: "All comparisons →" },
+      ],
+    },
+    {
+      title: "Use Cases",
       links: [
         { href: "/for/saas-landing-pages", label: "SaaS landing pages" },
         { href: "/for/ai-startups", label: "AI startups" },
@@ -26,46 +40,52 @@ export function Footer() {
       ],
     },
     {
-      title: "Guides & teardowns",
+      title: "Teardowns & Guides",
       links: [
-        { href: "/guides/landing-page-roast-checklist", label: "40-point roast checklist" },
-        { href: "/guides/above-the-fold-hero-formula", label: "Hero copy formula" },
-        { href: "/guides/saas-pricing-page-mistakes", label: "Pricing page mistakes" },
         { href: "/examples/linear", label: "Linear teardown" },
         { href: "/examples/stripe", label: "Stripe teardown" },
-        { href: "/guides", label: "All guides →" },
+        { href: "/examples/supabase", label: "Supabase teardown" },
+        { href: "/examples/cursor", label: "Cursor teardown" },
+        { href: "/guides/landing-page-roast-checklist", label: "40-point checklist" },
+        { href: "/guides/above-the-fold-hero-formula", label: "Hero copy formula" },
+        { href: "/examples", label: "All 16 teardowns →" },
       ],
     },
     {
-      title: "Legal & help",
+      title: "Legal & Feeds",
       links: [
+        { href: "/guides", label: "All CRO guides" },
         { href: "/terms", label: "Terms & refunds" },
         { href: "/privacy", label: "Privacy" },
+        { href: "/feed.xml", label: "RSS feed", external: true },
+        { href: "/llms.txt", label: "llms.txt", external: true },
         ...(CONTACT_EMAIL ? [{ href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_LABEL, external: true }] : []),
       ],
     },
   ];
 
   return (
-    <footer className="mx-auto max-w-[1100px] px-4 pb-10 pt-20 sm:px-6">
-      <div className="flex flex-col justify-between gap-12 md:flex-row">
-        <div className="max-w-[240px]">
+    <footer className="mx-auto max-w-[1140px] px-4 pb-10 pt-20 sm:px-6">
+      <div className="flex flex-col justify-between gap-12 lg:flex-row">
+        <div className="max-w-[230px] shrink-0">
           <Logo />
-          <p className="mt-3 text-[13.5px] leading-relaxed text-muted">Brutally honest, weirdly useful AI feedback on your startup&apos;s landing page.</p>
+          <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
+            Brutally honest, evidence-backed AI landing page roasts &amp; startup conversion audits.
+          </p>
         </div>
-        <div className="grid grid-cols-2 gap-x-10 gap-y-8 sm:grid-cols-4">
+        <div className="grid flex-1 grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
           {cols.map((c) => (
             <div key={c.title}>
-              <p className="text-[13px] font-semibold text-ink">{c.title}</p>
+              <p className="text-[12.5px] font-semibold text-ink">{c.title}</p>
               <ul className="mt-3 space-y-2">
                 {c.links.map((l) => (
                   <li key={l.label}>
                     {l.external ? (
-                      <a href={l.href} className="text-[13.5px] text-muted hover:text-ink">
+                      <a href={l.href} className="text-[13px] text-muted hover:text-ink">
                         {l.label}
                       </a>
                     ) : (
-                      <Link href={l.href} className="text-[13.5px] text-muted hover:text-ink">
+                      <Link href={l.href} className="text-[13px] text-muted hover:text-ink">
                         {l.label}
                       </Link>
                     )}

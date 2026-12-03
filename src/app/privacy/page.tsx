@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
 import { LegalPage } from "@/components/LegalPage";
+import { breadcrumbSchema, webPageSchema } from "@/lib/seo";
 import { CONTACT_EMAIL, CONTACT_LABEL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -12,6 +14,22 @@ export default function Privacy() {
   const contact = CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_LABEL}</a> : "the contact address on this site";
   return (
     <LegalPage title="Privacy" updated="November 11, 2026">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            webPageSchema({
+              name: "Privacy Policy · Founder Roast",
+              description: "How Founder Roast handles public URLs, AI analysis, Paystack checkout, and cookies.",
+              path: "/privacy",
+            }),
+            breadcrumbSchema([
+              { name: "Home", path: "/" },
+              { name: "Privacy Policy", path: "/privacy" },
+            ]),
+          ],
+        }}
+      />
       <p>We collect as little as we can.</p>
       <h2>What we store</h2>
       <p>

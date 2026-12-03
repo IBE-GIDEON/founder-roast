@@ -4,7 +4,7 @@ import { CloudBank } from "@/components/Clouds";
 import { Nav } from "@/components/Nav";
 import { RoastLive } from "@/components/RoastLive";
 
-export const metadata: Metadata = { title: "Roasting…", robots: { index: false } };
+export const metadata: Metadata = { title: "Roasting…", robots: { index: false, follow: false } };
 
 export default async function RoastPage({
   searchParams,

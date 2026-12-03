@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
 import { LegalPage } from "@/components/LegalPage";
+import { breadcrumbSchema, webPageSchema } from "@/lib/seo";
 import { CHARGES_IN_USD, CONTACT_EMAIL, CONTACT_LABEL, CURRENCY_NAME, PRICE_LABEL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -12,6 +14,22 @@ export default function Terms() {
   const contact = CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_LABEL}</a> : "the contact address on this site";
   return (
     <LegalPage title="Terms & refunds" updated="November 16, 2026">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            webPageSchema({
+              name: "Terms & Refunds · Founder Roast",
+              description: "Founder Roast terms of service, acceptable use, and 7-day money-back guarantee.",
+              path: "/terms",
+            }),
+            breadcrumbSchema([
+              { name: "Home", path: "/" },
+              { name: "Terms & Refunds", path: "/terms" },
+            ]),
+          ],
+        }}
+      />
       <p>
         Founder Roast analyses public web pages with automated tools and AI and gives you an opinion on them. By using the site you agree to these
         terms.

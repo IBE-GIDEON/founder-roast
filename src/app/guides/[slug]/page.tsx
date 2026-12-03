@@ -66,6 +66,7 @@ export default async function GuideDetailPage({ params }: Props) {
               description: g.metaDescription,
               path: canonicalPath,
               datePublished: g.publishedAt,
+              image: absoluteUrl(`${canonicalPath}/opengraph-image`),
               keywords: g.keywords,
             }),
             faqPageSchema(g.faqs),
@@ -82,7 +83,7 @@ export default async function GuideDetailPage({ params }: Props) {
         <Nav />
       </div>
 
-      <main className="mx-auto max-w-[860px] px-4 py-10 sm:px-6 sm:py-14">
+      <main id="main-content" className="mx-auto max-w-[860px] px-4 py-10 sm:px-6 sm:py-14">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
           <Link href="/" className="hover:text-ink">
             Home

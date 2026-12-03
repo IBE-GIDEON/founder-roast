@@ -3,19 +3,20 @@ import { Logo } from "./Brand";
 
 const links = [
   { href: "/examples", label: "Examples" },
+  { href: "/tools", label: "Free tools" },
+  { href: "/vs", label: "Compare" },
   { href: "/guides", label: "Guides" },
   { href: "/for", label: "Use cases" },
   { href: "/#pricing", label: "Pricing" },
-  { href: "/#faq", label: "FAQ" },
 ];
 
 export function Nav() {
   return (
     <header className="relative z-20">
-      <nav className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-8">
+      <nav aria-label="Primary navigation" className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center gap-7">
           <Logo />
-          <ul className="hidden items-center gap-6 md:flex">
+          <ul className="hidden items-center gap-5 lg:flex">
             {links.map((l) => (
               <li key={l.href}>
                 <Link href={l.href} className="text-[13.5px] font-medium text-ink/70 transition-colors hover:text-ink">

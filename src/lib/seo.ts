@@ -2,11 +2,11 @@ import { configuredSiteUrl, PRICE_USD_CENTS, SITE_NAME, X_HANDLE } from "./site"
 
 /** Canonical site origin for metadata, sitemaps, and JSON-LD. */
 export function siteOrigin(): string {
-  return configuredSiteUrl() || "https://founderroast.com";
+  return (configuredSiteUrl() || "https://founderroast.com").replace(/\/+$/, "");
 }
 
 export function absoluteUrl(pathname = "/"): string {
-  const base = siteOrigin().replace(/\/+$/, "");
+  const base = siteOrigin();
   const cleanPath = pathname.startsWith("/") ? pathname : `/${pathname}`;
   return cleanPath === "/" ? `${base}/` : `${base}${cleanPath}`;
 }
@@ -25,10 +25,11 @@ export function organizationSchema() {
     url: `${base}/`,
     logo: {
       "@type": "ImageObject",
-      url: `${base}/opengraph-image`,
-      width: 1200,
-      height: 630,
+      url: `${base}/apple-icon`,
+      width: 180,
+      height: 180,
     },
+    image: `${base}/opengraph-image`,
     ...(X_HANDLE ? { sameAs: [`https://x.com/${X_HANDLE}`] } : {}),
   };
 }
@@ -40,6 +41,7 @@ export function webSiteSchema() {
     "@id": `${base}/#website`,
     url: `${base}/`,
     name: SITE_NAME,
+    alternateName: "FounderRoast",
     description:
       "AI startup landing page roast and conversion audit: design, trust, positioning, revenue scores, blind spots, competitor teardowns, and rewritten hero copy in 45 seconds.",
     publisher: { "@id": `${base}/#organization` },
@@ -47,9 +49,43 @@ export function webSiteSchema() {
   };
 }
 
-export function softwareAppSchema(opts?: { name?: string; description?: string; url?: string }) {
+export function softwareAppSchema(opts?: {
+  name?: string;
+  description?: string;
+  url?: string;
+  freeOnly?: boolean;
+  featureList?: string[];
+  screenshot?: string;
+}) {
   const base = siteOrigin();
   const paidPrice = (PRICE_USD_CENTS / 100).toFixed(2).replace(/\.00$/, "");
+  const offers = opts?.freeOnly
+    ? [
+        {
+          "@type": "Offer",
+          name: opts.name || "Free Online Tool",
+          price: "0",
+          priceCurrency: "USD",
+          availability: "https://schema.org/InStock",
+        },
+      ]
+    : [
+        {
+          "@type": "Offer",
+          name: "Free Landing Page Roast",
+          price: "0",
+          priceCurrency: "USD",
+          availability: "https://schema.org/InStock",
+        },
+        {
+          "@type": "Offer",
+          name: "Full Startup Roast Report & PDF",
+          price: paidPrice,
+          priceCurrency: "USD",
+          availability: "https://schema.org/InStock",
+        },
+      ];
+
   return {
     "@type": "SoftwareApplication",
     "@id": `${opts?.url || `${base}/`}#software`,
@@ -57,26 +93,52 @@ export function softwareAppSchema(opts?: { name?: string; description?: string; 
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     url: opts?.url || `${base}/`,
+    screenshot: opts?.screenshot || `${base}/opengraph-image`,
     description:
       opts?.description ||
       "Paste any public startup URL to get an AI landing page roast: overall score, 5 sub-score hooks, #1 blind spot, live competitor teardown, and full conversion rewrite.",
-    offers: [
-      {
-        "@type": "Offer",
-        name: "Free Landing Page Roast",
-        price: "0",
-        priceCurrency: "USD",
-        availability: "https://schema.org/InStock",
-      },
-      {
-        "@type": "Offer",
-        name: "Full Startup Roast Report & PDF",
-        price: paidPrice,
-        priceCurrency: "USD",
-        availability: "https://schema.org/InStock",
-      },
+    featureList: opts?.featureList || [
+      "40+ conversion signals audited across homepage, /pricing, /features, and /about",
+      "Live direct competitor crawl and side-by-side Page vs page comparison",
+      "5 sub-scores: Idea, Design, Trust, Positioning, and Revenue potential",
+      "Before/After rewritten hero copy, AI Fix Prompt, and shareable PDF report",
+      "Fix Check re-verification of original findings with 50% refund when cleared",
     ],
+    offers,
     publisher: { "@id": `${base}/#organization` },
+  };
+}
+
+export function howToSchema(opts: {
+  name: string;
+  description: string;
+  totalTime?: string;
+  steps: { name: string; text: string }[];
+}) {
+  return {
+    "@type": "HowTo",
+    name: opts.name,
+    description: opts.description,
+    ...(opts.totalTime ? { totalTime: opts.totalTime } : {}),
+    step: opts.steps.map((s, idx) => ({
+      "@type": "HowToStep",
+      position: idx + 1,
+      name: s.name,
+      text: s.text,
+    })),
+  };
+}
+
+export function webPageSchema(opts: { name: string; description: string; path: string }) {
+  const base = siteOrigin();
+  return {
+    "@type": "WebPage",
+    "@id": `${absoluteUrl(opts.path)}#webpage`,
+    url: absoluteUrl(opts.path),
+    name: opts.name,
+    description: opts.description,
+    isPartOf: { "@id": `${base}/#website` },
+    inLanguage: "en-US",
   };
 }
 
@@ -139,7 +201,9 @@ export function articleSchema(opts: {
       url: `${base}/`,
       logo: {
         "@type": "ImageObject",
-        url: `${base}/opengraph-image`,
+        url: `${base}/apple-icon`,
+        width: 180,
+        height: 180,
       },
     },
     ...(opts.keywords?.length ? { keywords: opts.keywords.join(", ") } : {}),

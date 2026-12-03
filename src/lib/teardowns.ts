@@ -631,6 +631,606 @@ export const TEARDOWNS: StartupTeardown[] = [
     relatedUseCaseSlug: "saas-landing-pages",
     relatedGuideSlug: "startup-positioning-test",
   },
+  {
+    slug: "figma",
+    name: "Figma",
+    domain: "figma.com",
+    category: "Collaborative UI design & prototyping",
+    overall: 85,
+    verdict: "Unmatched product authority, multi-product sprawl above the fold",
+    roast:
+      "Every designer already lives in Figma — your homepage now tries to sell Design, FigJam, Slides, Dev Mode, and Sites at once, leaving non-designer PMs unsure which plan actually costs them seats.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 94,
+        hook: "Expressive, unmistakable design-tool craft",
+        note: "Playful multiplayer cursors, bold typography, and interactive canvas glimpses instantly signal visual leadership.",
+      },
+      trust: {
+        score: 92,
+        hook: "Default industry standard with elite brand logos",
+        note: "Universal product-team adoption gives Figma instant credibility with both individual designers and enterprise design ops.",
+      },
+      positioning: {
+        score: 80,
+        hook: "Strong core identity, diluted by suite sprawl",
+        note: "Expanding from UI design into Slides, Sites, and Dev Mode blurs the 5-second answer for smaller startups evaluating a single job.",
+      },
+      revenue: {
+        score: 74,
+        hook: "Easy free start, seat-billing anxiety for teams",
+        note: "Designers sign up in seconds, yet engineering leads frequently pause over surprise Dev Mode and full-seat billing upgrades.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Multiplayer cursors and live canvas previews show collaboration instead of describing it with empty adjectives.",
+        "Bold editorial color blocks make Figma instantly recognizable compared to sterile monochrome SaaS pages.",
+        "Zero-friction 'Get started for free' button lets individuals open a browser canvas in seconds.",
+      ],
+      whatLeaks: [
+        "Seat-type billing (Full, Dev, Collab seats) is the #1 frustration among scaling startups and rarely gets demystified early.",
+        "Pitching five overlapping products in the opening scroll dilutes focus for first-time founders who just need UI wireframes.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Seat-upgrade bill shock goes unaddressed near team CTAs",
+        evidence: "Admin approvals and Dev Mode seat pricing dominate customer complaints on Reddit and HN, yet the homepage glosses over team seat controls.",
+        fix: "Add a 1-line billing reassurance ('Admins approve every paid seat upgrade before you're billed') near team signup CTAs.",
+      },
+      {
+        title: "Multi-product navigation overwhelms first-time evaluators",
+        evidence: "Visitors comparing Figma against Framer or Canva see five sub-products before grasping the core design-to-code loop.",
+        fix: "Offer a 3-tab role switcher right below the hero ('Designers', 'Developers', 'Product Teams') so each buyer sees only their workflow.",
+      },
+      {
+        title: "Design-to-production handoff still sounds heavier than AI builders",
+        evidence: "Founders using Cursor or v0 wonder why they need a separate design tool before shipping code.",
+        fix: "Show a 10-second interactive clip of a Figma frame turning cleanly into production React/Tailwind tokens via Dev Mode + MCP.",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "Think bigger. Build faster.",
+      afterHeadline: "Design, prototype, and hand off production UI—together in one browser tab",
+      afterSubheadline: "The multiplayer design canvas where designers, PMs, and engineers turn rough ideas into clean specs and ready-to-code tokens.",
+      afterCta: "Start designing free",
+    },
+    takeaways: [
+      "Even iconic category winners lose clarity when they replace a concrete workflow headline with an abstract 4-word slogan.",
+      "If seat-based billing is a known buyer complaint in your market, proactively guarantee admin approval controls on your page.",
+      "Multi-product suites convert far better with role-based tabs than by dumping every sub-product into one vertical scroll.",
+      "Multiplayer motion and real canvas artifacts beat static marketing illustrations every time.",
+    ],
+    relatedUseCaseSlug: "saas-landing-pages",
+    relatedGuideSlug: "saas-pricing-page-mistakes",
+  },
+  {
+    slug: "supabase",
+    name: "Supabase",
+    domain: "supabase.com",
+    category: "Open-source Postgres backend platform",
+    overall: 89,
+    verdict: "Textbooks should study this developer-first wedge",
+    roast:
+      "'Build in a weekend, Scale to millions' hits the exact indie-to-enterprise nerve — just stop making CTOs hunt for real production egress, compute add-on math, and self-hosting tradeoffs.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 91,
+        hook: "Razor-sharp dark mode built natively for engineers",
+        note: "Clean emerald accents, crisp SQL/SDK snippets, and zero stock photography establish instant technical taste.",
+      },
+      trust: {
+        score: 92,
+        hook: "Open-source GitHub credibility + real Postgres foundation",
+        note: "Visible GitHub stars, SOC 2/HIPAA callouts, and 'it's just Postgres' positioning eliminate vendor-lock-in fear immediately.",
+      },
+      positioning: {
+        score: 90,
+        hook: "Owns 'open-source Firebase alternative on Postgres' cleanly",
+        note: "Developers immediately understand the architecture, stack primitives (Auth, Storage, Edge Functions, Vector), and migration story.",
+      },
+      revenue: {
+        score: 83,
+        hook: "Frictionless free project start, variable usage math",
+        note: "Free tier converts builders fast, though scaling teams still ask what a 100k-MAU production workload actually costs monthly.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Hero headline ('Build in a weekend. Scale to millions.') nails both indie speed and CTO durability in seven words.",
+        "Names the exact primitives (Postgres database, Auth, Edge Functions, Realtime, Storage, Vector) instead of hiding behind vague cloud buzzwords.",
+        "Open-source ethos and real code examples directly build technical trust before a developer ever clicks Pricing.",
+      ],
+      whatLeaks: [
+        "Developers burned by surprise serverless/egress bills want a real-world monthly cost estimator ('What does 50k users cost?') earlier in the flow.",
+        "Free-tier project pausing after 7 days of inactivity catches hobbyists off guard when returning to demos.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Real-world production bill examples are tucked away on /pricing",
+        evidence: "Engineers compare Supabase Pro ($25/mo base) against RDS or Neon and worry about compute/egress add-ons scaling unexpectedly.",
+        fix: "Add 3 concrete monthly cost cards ('Side project: $0', 'Seed SaaS (25k MAU): ~$45/mo', 'Growth app: ~$180/mo') with hard spend-cap reassurance.",
+      },
+      {
+        title: "Migration speed from Firebase or existing Postgres isn't showcased in hero proof",
+        evidence: "Existing apps hesitate to move auth + tables even when they love Supabase's DX.",
+        fix: "Link a 3-step Firebase/Postgres migration checklist right beside the 'Start your project' CTA.",
+      },
+      {
+        title: "Cold-start / free-tier pausing expectations could be framed proactively",
+        evidence: "New users often discover project pausing only after sharing a portfolio link.",
+        fix: "Clarify free-tier limits cleanly next to the Pro upgrade pitch so zero developers feel surprised.",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "Build in a weekend. Scale to millions.",
+      afterHeadline: "Ship your Postgres backend in a weekend. Scale to millions without lock-in.",
+      afterSubheadline: "Open-source Postgres database, Authentication, Storage, Edge Functions, and pgvector — ready in 60 seconds with predictable spend caps.",
+      afterCta: "Start your free Postgres project",
+    },
+    takeaways: [
+      "Naming the exact technical primitives (Postgres, Auth, Storage) beats abstract 'backend cloud' copy for developer audiences.",
+      "Open-source proof + 'no vendor lock-in' neutralizes an engineer's biggest fear before they even read pricing.",
+      "Pair generous free tiers with transparent production cost examples and spend caps to convert cautious CTOs.",
+      "Short, rhythmic dual-promise headlines ('Build fast. Scale safely.') stick in memory and spread via word of mouth.",
+    ],
+    relatedUseCaseSlug: "developer-tools",
+    relatedGuideSlug: "above-the-fold-hero-formula",
+  },
+  {
+    slug: "cursor",
+    name: "Cursor",
+    domain: "cursor.com",
+    category: "AI-native code editor",
+    overall: 84,
+    verdict: "Instant product magic, light on enterprise security & usage clarity",
+    roast:
+      "Showing Tab autocomplete and multi-file edits right in the hero is pure conversion gold — yet engineering managers still have to dig to verify privacy mode, SOC 2, and how fast fast-requests actually burn.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 89,
+        hook: "Ultra-clean visual proof of the editor in action",
+        note: "Immediately puts real code diffs and Tab completion front and center so developers feel the speed upgrade in seconds.",
+      },
+      trust: {
+        score: 85,
+        hook: "Massive developer word-of-mouth + elite engineer testimonials",
+        note: "Recognizable engineering quotes carry huge weight, though zero-data-retention and SOC 2 enterprise assurances sit too far down.",
+      },
+      positioning: {
+        score: 88,
+        hook: "Owns 'AI code editor built on VS Code' cleanly",
+        note: "One-click import of VS Code extensions and keybindings eliminates the single biggest switching objection right away.",
+      },
+      revenue: {
+        score: 74,
+        hook: "Instant free download, opaque usage-credit math",
+        note: "Zero-friction download converts individual devs instantly, while token/request limits and overage expectations spark recurring pricing confusion.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Live editor demonstrations prove multi-line Tab prediction and codebase-wide edits in under five seconds.",
+        "Highlighting one-click VS Code extension & keybinding import destroys switching-cost friction.",
+        "Real developer quotes from respected engineers feel authentic rather than corporate.",
+      ],
+      whatLeaks: [
+        "InfoSec and VP Engineering buyers need 'Privacy Mode = zero code stored or trained on' visibly anchored above the fold.",
+        "Pro vs. Business usage limits and model-cost multipliers remain confusing until a user hits a mid-month throttle.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Privacy Mode & zero-training proof sits below initial decision points",
+        evidence: "Engineers at companies with strict IP rules hesitate to open proprietary repos until they confirm zero code retention.",
+        fix: "Place a crisp 'SOC 2 Certified · Privacy Mode guarantees zero code storage or model training' badge directly under the Download button.",
+      },
+      {
+        title: "Fast-request / usage-based pricing math creates mid-month friction",
+        evidence: "Developers frequently ask online how many real coding hours $20/mo buys across frontier models.",
+        fix: "Translate pricing limits into plain English ('Covers ~X full-time coding sessions/month with optional hard spend cap').",
+      },
+      {
+        title: "Cursor vs. GitHub Copilot / Claude Code differentiation isn't framed head-on",
+        evidence: "Team leads justifying $40/seat Business licenses have to assemble the ROI case manually for finance.",
+        fix: "Add a 4-row 'Why teams switch from Copilot' summary showing multi-file Tab speed and full-repo context.",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "The AI Code Editor",
+      afterHeadline: "Ship twice as fast in the AI code editor built on VS Code",
+      afterSubheadline: "Import your extensions and keybindings in one click. Multi-file edits, instant Tab prediction, and SOC 2 Privacy Mode with zero code retention.",
+      afterCta: "Download free for macOS / Windows",
+    },
+    takeaways: [
+      "If your product replaces a daily habit (like an IDE), leading with '1-click import of your existing setup' doubles trial starts.",
+      "Always show the exact UI magic in the hero — a 5-second visual diff beats three paragraphs explaining AI architecture.",
+      "For AI dev tools touching proprietary code, put zero-training & SOC 2 proof right next to the primary download CTA.",
+      "Explain usage limits in real human workflows instead of opaque credit/token math.",
+    ],
+    relatedUseCaseSlug: "ai-startups",
+    relatedGuideSlug: "competitor-comparison-pages",
+  },
+  {
+    slug: "raycast",
+    name: "Raycast",
+    domain: "raycast.com",
+    category: "Developer & productivity launcher",
+    overall: 87,
+    verdict: "Obsessive visual polish, slightly abstract for non-power-users",
+    roast:
+      "Raycast looks like a product designed by Apple engineers who actually use keyboards — just remember that visitors who have never used Alfred still need five seconds to grasp what 'launcher' replaces.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 94,
+        hook: "Best-in-class dark aesthetic and crisp command-bar UI",
+        note: "Command palette visuals, tactile micro-details, and high-contrast typography radiate obsessive craft from pixel one.",
+      },
+      trust: {
+        score: 86,
+        hook: "Beloved cult community + thriving extension store",
+        note: "Thousands of community extensions and outspoken developer fans prove staying power far beyond a solo utility app.",
+      },
+      positioning: {
+        score: 84,
+        hook: "Crystal clear to macOS power users, opaque to casual buyers",
+        note: "Replacing Spotlight + clipboard history + snippets + window management is huge value, yet 'Your shortcut to everything' stays slightly abstract.",
+      },
+      revenue: {
+        score: 84,
+        hook: "Generous free core app + clear Pro/AI upgrade path",
+        note: "Free core download drives effortless organic virality, while Pro bundles multi-model AI + cloud sync at a clear monthly tier.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Shows the actual keyboard command bar immediately with recognizable icons (Linear, GitHub, Jira, Clipboard).",
+        "Free forever core utility removes all signup friction and turns users into evangelists.",
+        "Extension Store breadth acts as undeniable ecosystem social proof.",
+      ],
+      whatLeaks: [
+        "'Your shortcut to everything' sounds poetic, but first-time visitors who only know macOS Spotlight don't immediately see the 5 paid tools Raycast replaces.",
+        "Cross-platform status (Windows / iOS availability) is a frequent question that deserves instant visibility near the download CTA.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Headline leans poetic instead of naming what Raycast replaces",
+        evidence: "New visitors don't immediately realize Raycast replaces Spotlight, Magnet, Paste, TextExpander, and scattered AI tabs in one hotkey.",
+        fix: "Add a crisp replacement line under the hero H1: 'Replaces Spotlight, clipboard managers, window snappers, and scattered AI tabs.'",
+      },
+      {
+        title: "Pro AI value vs. standalone ChatGPT Plus ($20/mo) isn't spotlighted",
+        evidence: "Users don't immediately realize Raycast Pro unlocks multiple frontier AI models via one global hotkey for less than one standalone chat subscription.",
+        fix: "Put a simple ROI callout on the Pro card comparing 'All top AI models from any window' against $20/mo single-model tabs.",
+      },
+      {
+        title: "Team collaboration use cases feel bolted onto an individual tool",
+        evidence: "Engineering managers struggle to pitch Raycast for Teams unless shared quicklinks, snippets, and onboarding commands are demonstrated concretely.",
+        fix: "Showcase 3 tangible team workflows (shared runbook links, incident commands, standardized PR snippets).",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "Your shortcut to everything.",
+      afterHeadline: "Replace Spotlight, clipboard tools, and 20 browser tabs with one hotkey",
+      afterSubheadline: "The blazingly fast command bar for macOS and Windows — launch extensions, manage windows, paste history, and run top AI models without leaving your keyboard.",
+      afterCta: "Download free",
+    },
+    takeaways: [
+      "Naming the 3–4 separate tools your product replaces instantly anchors tangible value for visitors new to your category.",
+      "A genuinely great free tier turns product design itself into your primary acquisition channel.",
+      "Ecosystem breadth (plugins, integrations, extensions) is one of the strongest forms of B2B and prosumer social proof.",
+      "Always surface platform support (Mac/Windows/Web) directly under a desktop download CTA.",
+    ],
+    relatedUseCaseSlug: "indie-hackers",
+    relatedGuideSlug: "above-the-fold-hero-formula",
+  },
+  {
+    slug: "webflow",
+    name: "Webflow",
+    domain: "webflow.com",
+    category: "Visual web development & CMS platform",
+    overall: 82,
+    verdict: "Powerful visual canvas, pricing tier matrix feels like a tax form",
+    roast:
+      "Webflow proves you can ship agency-grade websites without begging engineering — until a founder opens /pricing and tries to decode Site Plans vs. Workspace Plans vs. Bandwidth overages.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 90,
+        hook: "Demonstrates visual web mastery directly on its own canvas",
+        note: "Polished motion, clean visual editor shots, and responsive layout previews showcase the exact output buyers want.",
+      },
+      trust: {
+        score: 89,
+        hook: "Massive enterprise & startup adoption logos",
+        note: "Recognizable marketing teams and a huge certified agency ecosystem prove Webflow scales far past hobby sites.",
+      },
+      positioning: {
+        score: 81,
+        hook: "Moving upmarket to 'Website Experience Platform' blurs clarity",
+        note: "Enterprise jargon ('Website Experience Platform') reads less crisp than the classic 'Build custom sites visually without code' wedge.",
+      },
+      revenue: {
+        score: 68,
+        hook: "Split Site + Workspace pricing confuses small teams",
+        note: "Two separate billing dimensions (Workspace seats + per-site CMS/bandwidth plans) routinely stall self-serve checkouts.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Shows the live visual designer with real CSS-level control, immediately separating Webflow from rigid templates like Wix.",
+        "Enterprise marketing logos validate that high-growth SaaS teams run serious SEO and demand-gen sites on Webflow.",
+        "Clear free-start path lets designers test the canvas before entering a credit card.",
+      ],
+      whatLeaks: [
+        "Shifting from plain founder English to 'Website Experience Platform' weakens the 5-second positioning hook against Framer.",
+        "Dual pricing (Site Plan + Workspace Plan) causes frequent checkout hesitation and Reddit complaints.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Enterprise positioning slogan dilutes the core visual-dev promise",
+        evidence: "'Website Experience Platform' sounds like Adobe Experience Manager rather than the fastest way for design/marketing teams to ship custom sites.",
+        fix: "Lead with plain English: 'Build custom, high-converting marketing sites visually — without waiting on engineering sprints.'",
+      },
+      {
+        title: "Site Plan vs. Workspace Plan billing confuses almost every new buyer",
+        evidence: "Founders trying to launch 1 startup marketing site can't tell in 15 seconds whether they pay $23/mo or $23 + $19/seat.",
+        fix: "Add a 2-question 'Calculate my exact monthly cost' toggle right at the top of /pricing.",
+      },
+      {
+        title: "Head-to-head framing vs. Framer and WordPress isn't obvious on the homepage",
+        evidence: "Buyers weigh Framer's Figma-like speed and WordPress's plugin depth directly against Webflow's CMS/SEO control.",
+        fix: "Spell out Webflow's sweet spot clearly: 'Clean semantic HTML + structured CMS + enterprise scale — without WordPress plugin maintenance.'",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "More than a website builder",
+      afterHeadline: "Build custom, SEO-ready marketing sites visually — zero engineering backlog",
+      afterSubheadline: "Design with full CSS power, publish to a fast global CMS, and optimize conversions without touching WordPress plugins or waiting on dev sprints.",
+      afterCta: "Start building free",
+    },
+    takeaways: [
+      "Resist trading sharp, concrete positioning for vague 'Enterprise Experience Platform' buzzwords as you grow.",
+      "If your product requires multi-dimensional pricing (seats + usage/sites), put a dead-simple cost calculator right above the plan cards.",
+      "Use your own homepage craft as living proof of what your customer will achieve.",
+      "Address your two sharpest rivals directly instead of letting prospects bounce to Google for 'X vs Y'.",
+    ],
+    relatedUseCaseSlug: "saas-landing-pages",
+    relatedGuideSlug: "saas-pricing-page-mistakes",
+  },
+  {
+    slug: "framer",
+    name: "Framer",
+    domain: "framer.com",
+    category: "Design-first website builder",
+    overall: 85,
+    verdict: "Ridiculously slick craft, quiet on SEO & scaling limits",
+    roast:
+      "Framer makes every designer want to ditch Webflow in three seconds — just answer the CTO's two real objections before they close the tab: CMS scaling limits and code export.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 95,
+        hook: "Effortless motion and Figma-grade visual polish",
+        note: "Silky typography, interactive canvas demos, and refined spacing make Framer's own homepage its best salesperson.",
+      },
+      trust: {
+        score: 84,
+        hook: "Beloved by breakout AI & design-forward startups",
+        note: "Showcase of gorgeous real startup sites proves you can ship a launch-ready brand page in a single afternoon.",
+      },
+      positioning: {
+        score: 85,
+        hook: "Owns 'design it like Figma, publish it live' effortlessly",
+        note: "The mental model clicks instantly for anyone who has ever opened Figma, slashing perceived learning curve to zero.",
+      },
+      revenue: {
+        score: 76,
+        hook: "Low entry tier, CMS & localization add-on jumps",
+        note: "Affordable entry plans hook solo founders fast, though teams scaling programmatic SEO collections bump into higher tiers quickly.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Interactive freeform canvas preview makes the 'just like Figma, but live on the web' promise visceral.",
+        "Real customer showcase thumbnails double as instant social proof and template inspiration.",
+        "Low-friction 'Start for free' button gets designers building in under 30 seconds.",
+      ],
+      whatLeaks: [
+        "Founders planning 100+ SEO landing pages worry about CMS item caps, technical SEO control, and custom code flexibility.",
+        "Teams wonder what happens if they later outgrow Framer and need full Next.js/React code ownership.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Technical SEO & programmatic CMS headroom isn't proven upfront",
+        evidence: "Growth marketers love Framer's speed but ask whether sitemaps, schema JSON-LD, redirects, and 500+ CMS pages hold up like Next.js or Webflow.",
+        fix: "Add a crisp 'Built for technical SEO' strip highlighting Lighthouse speed, custom JSON-LD, automatic sitemaps, and CMS collection scale.",
+      },
+      {
+        title: "Pricing jumps between Mini, Basic, and Pro tiers surprise growing startups",
+        evidence: "Founders start on Mini ($5–$10/mo) and hit CMS collection or redirect walls right when launching a blog or changelog.",
+        fix: "Label each pricing tier with concrete site examples ('1-page waitlist' vs 'Full startup site + blog' vs 'Scaling growth site').",
+      },
+      {
+        title: "Developer extensibility (React components) stays hidden from engineering reviewers",
+        evidence: "Engineers often veto no-code builders assuming they can't drop in custom React logic.",
+        fix: "Surface 'Drop in real React code components anytime' right in the mid-page workflow section.",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "The internet is your canvas.",
+      afterHeadline: "Design your startup site like Figma. Publish it live in minutes.",
+      afterSubheadline: "Freeform visual canvas, built-in CMS, fast technical SEO, and custom React components—no Webflow learning curve or frontend sprint required.",
+      afterCta: "Start designing free",
+    },
+    takeaways: [
+      "Anchoring your tool to a beloved mental model ('Design like Figma, publish live') eliminates onboarding anxiety.",
+      "When selling to design-led founders, proactively reassure their technical co-founder on SEO, speed, and extensibility.",
+      "Label pricing tiers by concrete customer stage ('Waitlist' vs 'Startup + Blog') instead of abstract tier names ('Mini', 'Basic').",
+      "Real customer showcase galleries prove outcome quality far better than generic bullet lists.",
+    ],
+    relatedUseCaseSlug: "pre-launch-waitlists",
+    relatedGuideSlug: "startup-positioning-test",
+  },
+  {
+    slug: "airtable",
+    name: "Airtable",
+    domain: "airtable.com",
+    category: "Connected apps & relational database platform",
+    overall: 79,
+    verdict: "Category pioneer buried under enterprise AI-platform buzzwords",
+    roast:
+      "Airtable won a generation of operators by being 'a spreadsheet with superpowers' — now your homepage reads like an enterprise ERP brochure, leaving small teams wondering if they're priced out.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 83,
+        hook: "Clean enterprise polish, less immediate product joy",
+        note: "Polished UI blocks and crisp grid previews, though heavy enterprise messaging adds cognitive weight above the fold.",
+      },
+      trust: {
+        score: 90,
+        hook: "Fortune 500 logos and massive ops credibility",
+        note: "Deep brand equity across product, marketing, and operations leaders proves enterprise durability.",
+      },
+      positioning: {
+        score: 73,
+        hook: "Enterprise 'AI app platform' dilutes simple clarity",
+        note: "Cold visitors take longer to grasp the core spreadsheet-meets-database magic compared to sharper vertical rivals like Notion or Linear.",
+      },
+      revenue: {
+        score: 70,
+        hook: "Per-seat + record-limit jumps sting growing teams",
+        note: "$20+/seat team plans and record caps make small startups hesitate when comparing against Notion databases or Retool.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Visual grid-to-interface transformations still demonstrate flexible workflow power clearly.",
+        "Fortune 500 social proof reassures enterprise buyers evaluating mission-critical operational apps.",
+        "Free sign-up CTA keeps individual operators entering the funnel.",
+      ],
+      whatLeaks: [
+        "Generic enterprise AI headlines hide the exact pain Airtable solves best (replacing fragile Excel/Google Sheet workflows).",
+        "Record limits and per-seat pricing for view-only/lightweight collaborators remain a top buyer objection.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "Opening headline swaps concrete spreadsheet relief for vague AI jargon",
+        evidence: "Operators search for a smarter way to run content calendars, CRMs, and roadmaps—not 'AI-native operational transformation'.",
+        fix: "Anchor the hero directly on replacing messy spreadsheets: 'Turn fragile spreadsheets into live team apps in minutes.'",
+      },
+      {
+        title: "Per-seat cost for occasional viewers goes unaddressed",
+        evidence: "Managers hesitate to roll out Airtable company-wide when every casual stakeholder triggers another $20/mo seat.",
+        fix: "Clarify free read-only sharing and portal options directly beside team pricing cards.",
+      },
+      {
+        title: "Use-case starting points feel broad rather than 1-click ready",
+        evidence: "First-time visitors want to see their exact workflow (Product Roadmap, Content Ops, Asset Tracker) running immediately.",
+        fix: "Put 4 clickable live mini-templates right beneath the hero so visitors experience Airtable in 10 seconds.",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "Digital operations for the AI era",
+      afterHeadline: "Turn fragile spreadsheets into live, AI-powered team apps",
+      afterSubheadline: "Build custom product roadmaps, CRMs, and marketing workflows on one relational database — with interfaces your whole team actually uses.",
+      afterCta: "Build your first app free",
+    },
+    takeaways: [
+      "When moving upmarket, never abandon the plain-English problem statement that made buyers love you.",
+      "Flexible horizontal platforms convert dramatically better with 1-click vertical templates right above the fold.",
+      "Address per-seat billing objections (viewers vs. editors) upfront before visitors bounce to cheaper rivals.",
+      "Keep 'AI' tied to a tangible workflow action instead of slapping 'for the AI era' into your H1.",
+    ],
+    relatedUseCaseSlug: "b2b-startups",
+    relatedGuideSlug: "startup-positioning-test",
+  },
+  {
+    slug: "shopify",
+    name: "Shopify",
+    domain: "shopify.com",
+    category: "Commerce & online storefront platform",
+    overall: 88,
+    verdict: "Masterclass in low-friction offer framing, quiet on true app-stack cost",
+    roast:
+      "'Start free, then $1/month' is one of the highest-converting SaaS trial offers on earth — just know savvy merchants still wonder how much they'll actually spend once payment fees and essential apps stack up.",
+    publishedAt: "2026-12-02",
+    scores: {
+      design: {
+        score: 90,
+        hook: "High-energy merchant visuals and bold typographic scale",
+        note: "Real merchant storefronts, crisp POS hardware shots, and unmistakable conversion hierarchy guide visitors cleanly to start.",
+      },
+      trust: {
+        score: 95,
+        hook: "Unbeatable proof: millions of merchants & global checkout dominance",
+        note: "Shop Pay checkout conversion stats and iconic DTC + enterprise brands create near-total buyer confidence.",
+      },
+      positioning: {
+        score: 86,
+        hook: "Owns 'sell everywhere from first sale to global scale'",
+        note: "Bridges solo first-time store owners and $100M+ enterprise brands smoothly without losing simplicity.",
+      },
+      revenue: {
+        score: 81,
+        hook: "Legendary $1 trial hook, hidden add-on app math",
+        note: "Risk-free trial + $1/mo promo obliterates entry hesitation, though experienced merchants scrutinize app subscriptions and transaction fees.",
+      },
+    },
+    heroAnalysis: {
+      whatWorks: [
+        "Irresistible low-risk offer ('Start free trial' + $1/mo starter promo) removes virtually every objection to trying today.",
+        "Real merchant stores and hard checkout-conversion statistics anchor credibility in tangible revenue.",
+        "Single-field email capture right in the hero creates zero-friction momentum.",
+      ],
+      whatLeaks: [
+        "Experienced WooCommerce or Squarespace switchers worry about hidden monthly costs from paid themes, apps, and third-party gateway fees.",
+        "Migrating existing product catalogs and SEO URLs without losing Google rankings isn't reassured early enough.",
+      ],
+    },
+    blindSpots: [
+      {
+        title: "True 'all-in monthly cost' objection for switching merchants",
+        evidence: "Merchants comparing Shopify against WooCommerce routinely cite $100–$300/mo in stacked third-party apps.",
+        fix: "Highlight everything built in free out of the box (email, forms, Shop Pay, analytics, abandoned-cart recovery) right beside plan tiers.",
+      },
+      {
+        title: "SEO URL preservation during store migrations goes unmentioned in top screens",
+        evidence: "Established stores doing $20k+/mo fear losing organic Google traffic if URL structures (/products/, /collections/) change.",
+        fix: "Add a 'Migrate with automatic 301 redirects & zero SEO drop' reassurance block for switching merchants.",
+      },
+      {
+        title: "Solo creator vs. enterprise Plus paths compete in navigation",
+        evidence: "Mid-market retail VPs and side-hustle starters have completely different questions about checkout customization and B2B wholesale.",
+        fix: "Keep a crisp dual track ('Starting a store' vs. 'Switching / Scaling $1M+') immediately below the hero.",
+      },
+    ],
+    rewrite: {
+      beforeHeadline: "Be the next big thing",
+      afterHeadline: "Launch and scale your online store with the highest-converting checkout on earth",
+      afterSubheadline: "Start free, build your storefront in minutes, and sell online, on social, and in person — backed by Shop Pay and built-in marketing tools.",
+      afterCta: "Start free trial",
+    },
+    takeaways: [
+      "Ultra-low-friction introductory offers (free trial + $1 intro) crush hesitation when paired with a single-input hero CTA.",
+      "Quantified conversion proof ('highest-converting checkout') turns platform scale into a personal revenue benefit for the buyer.",
+      "Whenever your ecosystem relies on paid plugins/apps, explicitly list what's included free out of the box.",
+      "Reassure switching buyers about data import and zero SEO disruption before asking them to move.",
+    ],
+    relatedUseCaseSlug: "saas-landing-pages",
+    relatedGuideSlug: "social-proof-without-big-logos",
+  },
 ];
 
 export function getTeardown(slug: string): StartupTeardown | undefined {
