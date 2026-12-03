@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Logo } from "./Brand";
 
 const links = [
-  { href: "/#how", label: "How it works" },
   { href: "/examples", label: "Examples" },
-  { href: "/#report", label: "What you get" },
+  { href: "/guides", label: "Guides" },
+  { href: "/for", label: "Use cases" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/#faq", label: "FAQ" },
 ];

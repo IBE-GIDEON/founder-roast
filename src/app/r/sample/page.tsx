@@ -2,14 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Footer } from "@/components/Footer";
+import { JsonLd } from "@/components/JsonLd";
 import { ReportView } from "@/components/report/ReportView";
+import { absoluteUrl, articleSchema, breadcrumbSchema } from "@/lib/seo";
 import { configuredSiteUrl, PRICE_LABEL, X_HANDLE } from "@/lib/site";
 import { logoFor, toFreeReport, type Report } from "@/lib/types";
 
 export const metadata: Metadata = {
-  title: "Sample full report · relaynote.io (58/100)",
+  title: "Sample Full Startup Landing Page Roast · relaynote.io (58/100)",
   description:
-    "Explore a complete, unlocked Founder Roast full report: idea roast, 3 blind spots, competitor teardown, feature gaps, startup graveyard, 4 page scores, growth plan, and rewritten hero.",
+    "Explore a complete, unlocked Founder Roast full report: idea roast, 3 blind spots, competitor teardown, feature gaps, startup graveyard, 4 page scores, buyer objections, growth plan, and rewritten hero.",
+  alternates: { canonical: "/r/sample" },
+  openGraph: {
+    type: "article",
+    url: absoluteUrl("/r/sample"),
+    title: "Sample Full Startup Roast Report · relaynote.io (58/100)",
+    description:
+      "Inspect every single section of an unlocked Founder Roast conversion teardown before trying your own startup URL.",
+  },
 };
 
 const SAMPLE_REPORT: Report = {
@@ -417,6 +427,25 @@ export default function SampleReportPage() {
 
   return (
     <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            articleSchema({
+              headline: "Sample Full Startup Landing Page Roast: RelayNote (58/100)",
+              description: SAMPLE_REPORT.roast,
+              path: "/r/sample",
+              datePublished: "2026-11-28",
+              keywords: ["sample landing page roast", "startup conversion teardown", "SaaS website audit example"],
+            }),
+            breadcrumbSchema([
+              { name: "Home", path: "/" },
+              { name: "Examples", path: "/examples" },
+              { name: "Sample full report", path: "/r/sample" },
+            ]),
+          ],
+        }}
+      />
       <ReportView
         free={toFreeReport(SAMPLE_REPORT)}
         full={SAMPLE_REPORT}

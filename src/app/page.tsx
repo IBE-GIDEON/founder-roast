@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   BadgeCheck,
@@ -16,16 +17,22 @@ import {
 } from "lucide-react";
 import { Mascot } from "@/components/Brand";
 import { CloudBank, CloudField } from "@/components/Clouds";
-import { Faq } from "@/components/Faq";
+import { Faq, FAQ_ITEMS } from "@/components/Faq";
 import { FeaturePanel } from "@/components/FeaturePanel";
 import { Footer } from "@/components/Footer";
+import { JsonLd } from "@/components/JsonLd";
 import { Nav } from "@/components/Nav";
 import { RoastForm } from "@/components/RoastForm";
 import { SampleReport } from "@/components/SampleReport";
 import { roastCount } from "@/lib/reports";
+import { faqPageSchema, organizationSchema, softwareAppSchema, webSiteSchema } from "@/lib/seo";
 import { PRICE_LABEL, PRICE_USD_CENTS, RECHECK_LABEL, RECHECK_REFUND_LABEL } from "@/lib/site";
 
 export const revalidate = 300;
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 const SIGNALS = [
   { icon: Type, label: "Headline clarity" },
@@ -69,6 +76,12 @@ export default async function Home() {
 
   return (
     <main>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [organizationSchema(), webSiteSchema(), softwareAppSchema(), faqPageSchema(FAQ_ITEMS)],
+        }}
+      />
       {/* ── Hero ─────────────────────────────────────────── */}
       <section className="sky-hero relative overflow-hidden">
         <Nav />

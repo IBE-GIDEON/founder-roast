@@ -2,41 +2,39 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, Eye, Flame, Sparkles } from "lucide-react";
 import { Footer } from "@/components/Footer";
+import { JsonLd } from "@/components/JsonLd";
 import { Nav } from "@/components/Nav";
 import { findCachedReport } from "@/lib/reports";
+import { absoluteUrl, breadcrumbSchema } from "@/lib/seo";
 import { PRICE_LABEL, scoreColor } from "@/lib/site";
+import { TEARDOWNS } from "@/lib/teardowns";
 import { SCORE_KEYS, type ScoreKey } from "@/lib/types";
 
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: "Example startup landing page roasts & teardowns",
+  title: "Example Startup Landing Page Roasts & Teardowns",
   description:
-    "Browse real landing page teardowns of recognizable startups — overall scores, Design/Trust/Positioning/Revenue breakdowns, #1 blind spots, and rewritten hero copy.",
+    "Browse 9 real startup landing page teardowns (Linear, PostHog, Stripe, Vercel, Resend, Cal.com, Notion, Loom & RelayNote) with scores, blind spots, and hero rewrites.",
+  keywords: [
+    "startup landing page teardowns",
+    "SaaS landing page examples",
+    "landing page roast examples",
+    "Linear landing page teardown",
+    "Stripe landing page breakdown",
+    "PostHog landing page critique",
+  ],
   alternates: { canonical: "/examples" },
   robots: { index: true, follow: true },
   openGraph: {
-    title: "Example startup landing page roasts · Founder Roast",
+    title: "Example Startup Landing Page Roasts & Teardowns · Founder Roast",
     description:
-      "Inspect real landing page roasts and conversion teardowns before running your own startup URL.",
+      "Inspect 9 detailed startup landing page roasts and conversion teardowns before running your own URL.",
+    url: absoluteUrl("/examples"),
   },
 };
 
-interface CuratedExample {
-  name: string;
-  domain: string;
-  category: string;
-  overall: number;
-  verdict: string;
-  roast: string;
-  scores: Record<ScoreKey, number>;
-  blindSpotTitle: string;
-  blindSpotFix: string;
-  featuredHref?: string;
-  featuredLabel?: string;
-}
-
-const FEATURED_SAMPLE: CuratedExample = {
+const FEATURED_SAMPLE = {
   name: "RelayNote",
   domain: "relaynote.io",
   category: "AI sales meeting notes",
@@ -44,81 +42,12 @@ const FEATURED_SAMPLE: CuratedExample = {
   verdict: "Priced like Gong, reads like a beta",
   roast:
     "Your hero says 'The future of productivity' while Fathom gives away unlimited notes for free — nobody books a 30-minute demo to decode your headline.",
-  scores: { design: 71, trust: 44, positioning: 52, revenue: 68 },
+  scores: { design: 71, trust: 44, positioning: 52, revenue: 68 } as Record<ScoreKey, number>,
   blindSpotTitle: "Your real differentiator is buried in section five",
   blindSpotFix:
     "Promote zero-click HubSpot & Salesforce MEDDIC writeback into the H1 and replace the abstract hero gradient with a 10-second live CRM sync loop.",
-  featuredHref: "/r/sample",
   featuredLabel: "Inspect full unlocked report",
 };
-
-const CURATED_STARTUPS: CuratedExample[] = [
-  {
-    name: "Linear",
-    domain: "linear.app",
-    category: "Issue tracking & product ops",
-    overall: 86,
-    verdict: "World-class craft, quiet on switching cost",
-    roast:
-      "Everyone already believes Linear is faster than Jira — your homepage still makes an engineering VP hunt for how painful migrating 40,000 Jira tickets actually is.",
-    scores: { design: 95, trust: 88, positioning: 84, revenue: 77 },
-    blindSpotTitle: "Migration from Jira is treated like an afterthought",
-    blindSpotFix:
-      "Surface your one-click Jira & GitHub importer plus median migration time directly under the hero CTA for larger engineering orgs.",
-  },
-  {
-    name: "PostHog",
-    domain: "posthog.com",
-    category: "Developer product analytics",
-    overall: 82,
-    verdict: "Unbeatable developer voice, crowded first screen",
-    roast:
-      "Shipping 10 products in one OS is your superpower, but pitching analytics, replay, flags, surveys, and a warehouse in the same fold makes first-timers guess where to start.",
-    scores: { design: 76, trust: 89, positioning: 81, revenue: 84 },
-    blindSpotTitle: "Multi-product breadth blurs the fastest first wedge",
-    blindSpotFix:
-      "Give skeptical evaluators one obvious 3-minute starting path ('Start with Product Analytics + Session Replay free') before unveiling the full 10-tool suite.",
-  },
-  {
-    name: "Cal.com",
-    domain: "cal.com",
-    category: "Open-source scheduling",
-    overall: 79,
-    verdict: "Open-source edge muted behind Calendly framing",
-    roast:
-      "You beat Calendly on self-hosting, white-labeling, and API embeds — yet the hero opens like a general calendar link app instead of owning infrastructure for product teams.",
-    scores: { design: 84, trust: 82, positioning: 74, revenue: 78 },
-    blindSpotTitle: "Your biggest moat (embeddable scheduling) shares equal weight with solo links",
-    blindSpotFix:
-      "Split the hero clearly between individual scheduling and embedded platform infrastructure so technical buyers immediately see why you beat Calendly.",
-  },
-  {
-    name: "Resend",
-    domain: "resend.com",
-    category: "Email API for developers",
-    overall: 85,
-    verdict: "Razor-sharp DX pitch, light on deliverability proof",
-    roast:
-      "'Email for developers' nails the 5-second test against SendGrid, but teams migrating production auth emails want inbox-placement numbers, not just sleek dark-mode code blocks.",
-    scores: { design: 93, trust: 78, positioning: 90, revenue: 79 },
-    blindSpotTitle: "Deliverability benchmarks sit below the aesthetic flex",
-    blindSpotFix:
-      "Pair the React Email snippet with concrete deliverability stats (inbox placement, p95 send latency, and SOC 2 / GDPR badges) right above the fold.",
-  },
-  {
-    name: "Loom",
-    domain: "loom.com",
-    category: "Async video messaging",
-    overall: 71,
-    verdict: "Category-defining verb wrapped in enterprise buzzwords",
-    roast:
-      "Your hero says 'One video is worth a thousand words' while Tella and Screen Studio steal creators with crisp 4K product demos — show the instant 1-click link loop instead of AI fluff.",
-    scores: { design: 78, trust: 84, positioning: 63, revenue: 65 },
-    blindSpotTitle: "AI meeting add-ons dilute the instant screen-record promise",
-    blindSpotFix:
-      "Anchor the hero around recording and sharing a link in 15 seconds, and clearly state the free-tier 25-video cap upfront instead of surprising users mid-workflow.",
-  },
-];
 
 const SHORT_LABELS: Record<ScoreKey, string> = {
   design: "Design",
@@ -128,9 +57,9 @@ const SHORT_LABELS: Record<ScoreKey, string> = {
 };
 
 export default async function ExamplesPage() {
-  // If any curated startup already has a live public roast cached in KV, link directly to it.
+  // If any curated startup already has a live AI roast cached in KV, surface a direct link to it too.
   const resolved = await Promise.all(
-    CURATED_STARTUPS.map(async (item) => {
+    TEARDOWNS.map(async (item) => {
       try {
         const cached = await findCachedReport(new URL(`https://${item.domain}/`));
         if (cached && cached.mode === "ai") {
@@ -140,23 +69,58 @@ export default async function ExamplesPage() {
             verdict: cached.verdict,
             roast: cached.roast,
             scores: {
-              design: cached.scores.design.score,
-              trust: cached.scores.trust.score,
-              positioning: cached.scores.positioning.score,
-              revenue: cached.scores.revenue.score,
+              design: { ...item.scores.design, score: cached.scores.design.score },
+              trust: { ...item.scores.trust, score: cached.scores.trust.score },
+              positioning: { ...item.scores.positioning, score: cached.scores.positioning.score },
+              revenue: { ...item.scores.revenue, score: cached.scores.revenue.score },
             },
-            blindSpotTitle: cached.blindSpots[0]?.title || item.blindSpotTitle,
-            blindSpotFix: cached.blindSpots[0]?.fix || item.blindSpotFix,
+            blindSpotTitle: cached.blindSpots[0]?.title || item.blindSpots[0].title,
+            blindSpotFix: cached.blindSpots[0]?.fix || item.blindSpots[0].fix,
             liveReportId: cached.id,
           };
         }
       } catch {}
-      return { ...item, liveReportId: null as string | null };
+      return {
+        ...item,
+        blindSpotTitle: item.blindSpots[0].title,
+        blindSpotFix: item.blindSpots[0].fix,
+        liveReportId: null as string | null,
+      };
     }),
   );
 
   return (
     <div className="min-h-screen bg-bg">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "CollectionPage",
+              name: "Example Startup Landing Page Roasts & Teardowns",
+              description: "Curated landing page conversion teardowns of recognizable startups.",
+              url: absoluteUrl("/examples"),
+              mainEntity: {
+                "@type": "ItemList",
+                itemListElement: [
+                  { "@type": "ListItem", position: 1, name: "RelayNote Complete Sample Roast", url: absoluteUrl("/r/sample") },
+                  ...TEARDOWNS.map((t, idx) => ({
+                    "@type": "ListItem",
+                    position: idx + 2,
+                    name: `${t.name} Landing Page Teardown (${t.overall}/100)`,
+                    url: absoluteUrl(`/examples/${t.slug}`),
+                  })),
+                ],
+              },
+            },
+            breadcrumbSchema([
+              { name: "Home", path: "/" },
+              { name: "Examples", path: "/examples" },
+            ]),
+          ],
+        }}
+      />
+
       <div className="border-b border-line bg-white">
         <Nav />
       </div>
@@ -255,7 +219,7 @@ export default async function ExamplesPage() {
                 Curated startup teardowns
               </h2>
               <p className="mt-1 text-[13.5px] text-muted">
-                Even category leaders leave conversion leaks on the table. Click any startup to view or run its live roast.
+                Even category leaders leave conversion leaks on the table. Open any full teardown or run a fresh live roast.
               </p>
             </div>
             <span className="font-mono text-[12px] text-faint">{resolved.length + 1} examples</span>
@@ -263,8 +227,8 @@ export default async function ExamplesPage() {
 
           <div className="mt-5 grid gap-5 md:grid-cols-2">
             {resolved.map((ex) => {
-              const href = ex.liveReportId ? `/r/${ex.liveReportId}` : `/roast?url=${encodeURIComponent(`https://${ex.domain}`)}`;
-              const ctaLabel = ex.liveReportId ? "Open live roast" : "Run live roast";
+              const teardownHref = `/examples/${ex.slug}`;
+              const liveHref = ex.liveReportId ? `/r/${ex.liveReportId}` : `/roast?url=${encodeURIComponent(`https://${ex.domain}`)}`;
               return (
                 <article key={ex.domain} className="flex flex-col justify-between overflow-hidden rounded-lg border border-line bg-white">
                   <div className="p-5 sm:p-6">
@@ -281,7 +245,11 @@ export default async function ExamplesPage() {
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <h3 className="text-[15.5px] font-semibold text-ink">{ex.name}</h3>
+                            <h3 className="text-[15.5px] font-semibold text-ink">
+                              <Link href={teardownHref} className="hover:underline">
+                                {ex.name}
+                              </Link>
+                            </h3>
                             <span className="font-mono text-[12px] text-faint">{ex.domain}</span>
                           </div>
                           <p className="text-[12px] text-muted">{ex.category}</p>
@@ -295,7 +263,11 @@ export default async function ExamplesPage() {
                       </div>
                     </div>
 
-                    <p className="mt-4 text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink">{ex.verdict}</p>
+                    <p className="mt-4 text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink">
+                      <Link href={teardownHref} className="hover:underline">
+                        {ex.verdict}
+                      </Link>
+                    </p>
                     <blockquote className="mt-2.5 border-l-2 border-line pl-3 text-[13.5px] leading-relaxed text-ink-2">
                       “{ex.roast}”
                     </blockquote>
@@ -304,8 +276,8 @@ export default async function ExamplesPage() {
                       {SCORE_KEYS.map((k) => (
                         <div key={k} className="rounded-md border border-line bg-[#fafbfc] px-2.5 py-2 text-center">
                           <dt className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-faint">{SHORT_LABELS[k]}</dt>
-                          <dd className="mt-0.5 text-[15px] font-semibold tabular-nums" style={{ color: scoreColor(ex.scores[k]) }}>
-                            {ex.scores[k]}
+                          <dd className="mt-0.5 text-[15px] font-semibold tabular-nums" style={{ color: scoreColor(ex.scores[k].score) }}>
+                            {ex.scores[k].score}
                           </dd>
                         </div>
                       ))}
@@ -327,15 +299,15 @@ export default async function ExamplesPage() {
                     >
                       Visit {ex.domain} <ExternalLink size={11} aria-hidden="true" />
                     </a>
-                    <div className="flex items-center gap-3">
-                      <Link href="/r/sample" className="text-[12.5px] text-muted hover:text-ink">
-                        Sample report
+                    <div className="flex items-center gap-3.5">
+                      <Link href={liveHref} className="text-[12.5px] text-muted hover:text-ink">
+                        {ex.liveReportId ? "Live roast" : "Run live"}
                       </Link>
                       <Link
-                        href={href}
+                        href={teardownHref}
                         className="inline-flex items-center gap-1 text-[12.5px] font-medium text-ink hover:underline"
                       >
-                        {ctaLabel} <ArrowRight size={13} aria-hidden="true" />
+                        Read full teardown <ArrowRight size={13} aria-hidden="true" />
                       </Link>
                     </div>
                   </div>

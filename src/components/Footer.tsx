@@ -8,24 +8,40 @@ export function Footer() {
       title: "Product",
       links: [
         { href: "/#roast", label: "Roast my site" },
-        { href: "/examples", label: "Examples" },
-        { href: "/r/sample", label: "Sample roast" },
-        { href: "/#report", label: "What you get" },
+        { href: "/examples", label: "Example roasts" },
+        { href: "/r/sample", label: "Full sample report" },
         { href: "/#pricing", label: "Pricing" },
-      ],
-    },
-    {
-      title: "Help",
-      links: [
         { href: "/#faq", label: "FAQ" },
-        ...(CONTACT_EMAIL ? [{ href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_LABEL, external: true }] : []),
       ],
     },
     {
-      title: "Legal",
+      title: "Use cases",
+      links: [
+        { href: "/for/saas-landing-pages", label: "SaaS landing pages" },
+        { href: "/for/ai-startups", label: "AI startups" },
+        { href: "/for/developer-tools", label: "Developer tools" },
+        { href: "/for/indie-hackers", label: "Indie hackers" },
+        { href: "/for/pre-launch-waitlists", label: "Pre-launch waitlists" },
+        { href: "/for/b2b-startups", label: "B2B startups" },
+      ],
+    },
+    {
+      title: "Guides & teardowns",
+      links: [
+        { href: "/guides/landing-page-roast-checklist", label: "40-point roast checklist" },
+        { href: "/guides/above-the-fold-hero-formula", label: "Hero copy formula" },
+        { href: "/guides/saas-pricing-page-mistakes", label: "Pricing page mistakes" },
+        { href: "/examples/linear", label: "Linear teardown" },
+        { href: "/examples/stripe", label: "Stripe teardown" },
+        { href: "/guides", label: "All guides →" },
+      ],
+    },
+    {
+      title: "Legal & help",
       links: [
         { href: "/terms", label: "Terms & refunds" },
         { href: "/privacy", label: "Privacy" },
+        ...(CONTACT_EMAIL ? [{ href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_LABEL, external: true }] : []),
       ],
     },
   ];
@@ -33,11 +49,11 @@ export function Footer() {
   return (
     <footer className="mx-auto max-w-[1100px] px-4 pb-10 pt-20 sm:px-6">
       <div className="flex flex-col justify-between gap-12 md:flex-row">
-        <div className="max-w-[260px]">
+        <div className="max-w-[240px]">
           <Logo />
           <p className="mt-3 text-[13.5px] leading-relaxed text-muted">Brutally honest, weirdly useful AI feedback on your startup&apos;s landing page.</p>
         </div>
-        <div className="grid grid-cols-2 gap-x-14 gap-y-8 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-x-10 gap-y-8 sm:grid-cols-4">
           {cols.map((c) => (
             <div key={c.title}>
               <p className="text-[13px] font-semibold text-ink">{c.title}</p>

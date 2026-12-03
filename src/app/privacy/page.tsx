@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 import { CONTACT_EMAIL, CONTACT_LABEL } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Privacy" };
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "How Founder Roast handles public URLs, AI analysis, Paystack checkout, and cookies.",
+  alternates: { canonical: "/privacy" },
+};
 
 export default function Privacy() {
   const contact = CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_LABEL}</a> : "the contact address on this site";

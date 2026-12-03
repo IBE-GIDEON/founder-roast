@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 import { CHARGES_IN_USD, CONTACT_EMAIL, CONTACT_LABEL, CURRENCY_NAME, PRICE_LABEL } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Terms & refunds" };
+export const metadata: Metadata = {
+  title: "Terms & Refunds",
+  description: "Founder Roast terms of service, acceptable use, and 7-day money-back guarantee.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function Terms() {
   const contact = CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_LABEL}</a> : "the contact address on this site";
