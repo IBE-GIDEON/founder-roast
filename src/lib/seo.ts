@@ -168,6 +168,14 @@ export function breadcrumbSchema(items: { name: string; path: string }[]) {
   };
 }
 
+/** Normalizes bare YYYY-MM-DD dates into full ISO-8601 UTC timestamps so Google Rich Results Test emits 0 timezone warnings. */
+function isoDateTime(raw: string): string {
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s}T00:00:00Z`;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s : d.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 export function articleSchema(opts: {
   headline: string;
   description: string;
@@ -178,6 +186,8 @@ export function articleSchema(opts: {
   keywords?: string[];
 }) {
   const base = siteOrigin();
+  const published = isoDateTime(opts.datePublished);
+  const modified = isoDateTime(opts.dateModified || opts.datePublished);
   return {
     "@type": "Article",
     headline: opts.headline,
@@ -187,8 +197,8 @@ export function articleSchema(opts: {
       "@type": "WebPage",
       "@id": absoluteUrl(opts.path),
     },
-    datePublished: opts.datePublished,
-    dateModified: opts.dateModified || opts.datePublished,
+    datePublished: published,
+    dateModified: modified,
     image: opts.image || `${base}/opengraph-image`,
     author: {
       "@type": "Organization",
