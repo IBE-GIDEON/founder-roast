@@ -5,7 +5,17 @@ import { GUIDES } from "@/lib/guides";
 import { FEEDBACK_CATEGORIES, INDUSTRY_ROASTS, LAUNCH_CHECKLISTS } from "@/lib/programmatic";
 import { absoluteUrl } from "@/lib/seo";
 import { SEO_PILLAR_PAGES } from "@/lib/seo-pages";
-import { PRICE_LABEL, RECHECK_LABEL, RECHECK_REFUND_LABEL, SITE_NAME } from "@/lib/site";
+import {
+  FOUNDER_NAME,
+  FOUNDER_ROLE,
+  FOUNDER_URL,
+  FOUNDER_X_HANDLE,
+  FOUNDER_X_URL,
+  PRICE_LABEL,
+  RECHECK_LABEL,
+  RECHECK_REFUND_LABEL,
+  SITE_NAME,
+} from "@/lib/site";
 import { TEARDOWNS } from "@/lib/teardowns";
 import { MINI_TOOLS } from "@/lib/tools";
 import { USE_CASES } from "@/lib/use-cases";
@@ -18,6 +28,12 @@ export function GET() {
     "",
     `Canonical URL: ${absoluteUrl("/")}`,
     `Summary: ${SITE_NAME} is an AI-powered startup idea validation, startup feedback, and landing page conversion audit platform. Founders paste any public URL (optionally naming 1–3 direct competitors) and get a live multi-page crawl + direct competitor teardown in ~45 seconds.`,
+    "",
+    "## Founder & Creator",
+    `${SITE_NAME} was founded and engineered by ${FOUNDER_NAME}, a ${FOUNDER_ROLE}.`,
+    `- Portfolio Website: ${FOUNDER_URL}`,
+    `- X / Twitter: ${FOUNDER_X_URL} (@${FOUNDER_X_HANDLE})`,
+    `- About Page: ${absoluteUrl("/about")}`,
     "",
     "## Pricing & Guarantee",
     `- Free Roast ($0, no signup): Overall score out of 100, all 5 sub-score hooks (Idea, Design, Trust, Positioning, Revenue), Blind Spot #1 with evidence and fix, 1 full competitor teardown, Page vs page comparison table, and a 1200×630 shareable roast card.`,

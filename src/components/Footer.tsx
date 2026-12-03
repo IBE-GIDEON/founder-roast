@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Logo } from "./Brand";
-import { CONTACT_EMAIL, CONTACT_LABEL, X_HANDLE } from "@/lib/site";
+import { CONTACT_EMAIL, CONTACT_LABEL, FOUNDER_NAME, FOUNDER_URL, FOUNDER_X_HANDLE, FOUNDER_X_URL, X_HANDLE } from "@/lib/site";
 
 export function Footer() {
   const cols: { title: string; links: { href: string; label: string; external?: boolean }[] }[] = [
@@ -57,8 +57,9 @@ export function Footer() {
       ],
     },
     {
-      title: "Guides, Legal & Feeds",
+      title: "Guides, About & Feeds",
       links: [
+        { href: "/about", label: "About & Founder" },
         { href: "/r/sample", label: "Full sample report" },
         { href: "/guides/landing-page-roast-checklist", label: "40-point checklist" },
         { href: "/guides", label: "All CRO guides" },
@@ -103,16 +104,19 @@ export function Footer() {
           ))}
         </div>
       </div>
-      <div className="mt-16 flex items-center justify-between border-t border-line pt-6 text-[12.5px] text-faint">
-        <span>© {new Date().getFullYear()} Founder Roast</span>
-        {X_HANDLE && (
-          <a href={`https://x.com/${X_HANDLE}`} className="flex items-center gap-1.5 hover:text-ink" aria-label="Founder Roast on X">
-            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.36 5.77L17.75 3Zm-1.08 16.2h1.7L7.42 4.72H5.6l11.07 14.48Z" />
-            </svg>
-            @{X_HANDLE}
+      <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-[12.5px] text-faint">
+        <span>
+          © {new Date().getFullYear()} Founder Roast · Built by{" "}
+          <a href={FOUNDER_URL} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-ink hover:underline">
+            {FOUNDER_NAME}
           </a>
-        )}
+        </span>
+        <a href={X_HANDLE ? `https://x.com/${X_HANDLE}` : FOUNDER_X_URL} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-ink" aria-label={`Founder Roast and ${FOUNDER_NAME} on X`}>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.36 5.77L17.75 3Zm-1.08 16.2h1.7L7.42 4.72H5.6l11.07 14.48Z" />
+          </svg>
+          @{X_HANDLE || FOUNDER_X_HANDLE}
+        </a>
       </div>
     </footer>
   );

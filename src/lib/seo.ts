@@ -1,4 +1,15 @@
-import { configuredSiteUrl, PRICE_USD_CENTS, SITE_NAME, X_HANDLE } from "./site";
+import {
+  configuredSiteUrl,
+  FOUNDER_NAME,
+  FOUNDER_ROLE,
+  FOUNDER_SHORT_NAME,
+  FOUNDER_URL,
+  FOUNDER_X_HANDLE,
+  FOUNDER_X_URL,
+  PRICE_USD_CENTS,
+  SITE_NAME,
+  X_HANDLE,
+} from "./site";
 
 /** Canonical site origin for metadata, sitemaps, and JSON-LD. */
 export function siteOrigin(): string {
@@ -16,13 +27,30 @@ export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
 }
 
+export function founderPersonSchema() {
+  const base = siteOrigin();
+  return {
+    "@type": "Person",
+    "@id": `${base}/#founder`,
+    name: FOUNDER_NAME,
+    alternateName: [FOUNDER_SHORT_NAME, `@${FOUNDER_X_HANDLE}`],
+    jobTitle: FOUNDER_ROLE,
+    description: `${FOUNDER_NAME} is a ${FOUNDER_ROLE} and the founder of ${SITE_NAME}, an AI startup landing page roast and conversion audit platform.`,
+    url: FOUNDER_URL,
+    sameAs: [FOUNDER_X_URL, FOUNDER_URL],
+    worksFor: { "@id": `${base}/#organization` },
+  };
+}
+
 export function organizationSchema() {
   const base = siteOrigin();
+  const sameAs = Array.from(new Set([X_HANDLE ? `https://x.com/${X_HANDLE}` : "", FOUNDER_X_URL].filter(Boolean)));
   return {
     "@type": "Organization",
     "@id": `${base}/#organization`,
     name: SITE_NAME,
     url: `${base}/`,
+    founder: { "@id": `${base}/#founder` },
     logo: {
       "@type": "ImageObject",
       url: `${base}/apple-icon`,
@@ -30,7 +58,7 @@ export function organizationSchema() {
       height: 180,
     },
     image: `${base}/opengraph-image`,
-    ...(X_HANDLE ? { sameAs: [`https://x.com/${X_HANDLE}`] } : {}),
+    ...(sameAs.length ? { sameAs } : {}),
   };
 }
 
@@ -201,9 +229,11 @@ export function articleSchema(opts: {
     dateModified: modified,
     image: opts.image || `${base}/opengraph-image`,
     author: {
-      "@type": "Organization",
-      name: SITE_NAME,
-      url: `${base}/`,
+      "@type": "Person",
+      "@id": `${base}/#founder`,
+      name: FOUNDER_NAME,
+      url: FOUNDER_URL,
+      sameAs: [FOUNDER_X_URL, FOUNDER_URL],
     },
     publisher: {
       "@type": "Organization",

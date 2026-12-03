@@ -32,7 +32,7 @@ import { SampleReport } from "@/components/SampleReport";
 import { SocialProof } from "@/components/SocialProof";
 import { TrackedLink } from "@/components/TrackedLink";
 import { roastCount } from "@/lib/reports";
-import { faqPageSchema, howToSchema, organizationSchema, softwareAppSchema, webSiteSchema } from "@/lib/seo";
+import { faqPageSchema, founderPersonSchema, howToSchema, organizationSchema, softwareAppSchema, webSiteSchema } from "@/lib/seo";
 import { PRICE_LABEL, PRICE_USD_CENTS, RECHECK_LABEL, RECHECK_REFUND_LABEL } from "@/lib/site";
 
 // Lazy-load below-the-fold interactive tile grid to keep initial above-the-fold JS lean for Core Web Vitals.
@@ -177,6 +177,7 @@ export default async function Home() {
         data={{
           "@context": "https://schema.org",
           "@graph": [
+            founderPersonSchema(),
             organizationSchema(),
             webSiteSchema(),
             softwareAppSchema(),

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { siteOrigin } from "@/lib/seo";
-import { SITE_NAME, X_HANDLE } from "@/lib/site";
+import { FOUNDER_NAME, FOUNDER_URL, SITE_NAME, X_HANDLE } from "@/lib/site";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -29,8 +29,11 @@ export const metadata: Metadata = {
     "CRO audit tool",
     "competitor landing page comparison",
   ],
-  authors: [{ name: SITE_NAME, url: siteUrl }],
-  creator: SITE_NAME,
+  authors: [
+    { name: FOUNDER_NAME, url: FOUNDER_URL },
+    { name: SITE_NAME, url: siteUrl },
+  ],
+  creator: FOUNDER_NAME,
   publisher: SITE_NAME,
   category: "business",
   robots: {

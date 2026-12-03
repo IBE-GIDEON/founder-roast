@@ -19,6 +19,7 @@ const PUBLIC_ALLOW = [
   "/vs",
   "/tools",
   "/r/sample",
+  "/about",
   "/terms",
   "/privacy",
   "/llms.txt",

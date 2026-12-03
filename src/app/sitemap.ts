@@ -31,6 +31,7 @@ export function buildSitemapEntries(): MetadataRoute.Sitemap {
     { url: `${base}/for`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
     { url: `${base}/guides`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
     { url: `${base}/r/sample`, lastModified: now, changeFrequency: "monthly", priority: 0.85 },
+    { url: `${base}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     // Programmatic SEO clusters
     ...TEARDOWNS.map((t) => ({
       url: `${base}/examples/${t.slug}`,

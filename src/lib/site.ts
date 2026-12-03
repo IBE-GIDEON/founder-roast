@@ -58,7 +58,14 @@ export const RECHECK_LABEL = usd(RECHECK_USD_CENTS);
 export const RECHECK_REFUND_USD_CENTS = Math.floor(RECHECK_USD_CENTS / 2);
 export const RECHECK_REFUND_LABEL = usd(RECHECK_REFUND_USD_CENTS);
 
-export const X_HANDLE = (process.env.NEXT_PUBLIC_X_HANDLE || "").replace(/^@/, "");
+export const FOUNDER_NAME = "Gideon Chinemerem Ibe";
+export const FOUNDER_SHORT_NAME = "Gideon Ibe";
+export const FOUNDER_ROLE = "Full-Stack & AI Engineer";
+export const FOUNDER_X_HANDLE = "gideon_dacritic";
+export const FOUNDER_X_URL = `https://x.com/${FOUNDER_X_HANDLE}`;
+export const FOUNDER_URL = "https://portfolio-blond-chi-74.vercel.app/";
+
+export const X_HANDLE = (process.env.NEXT_PUBLIC_X_HANDLE || FOUNDER_X_HANDLE).replace(/^@/, "");
 /** Where support mail actually goes. */
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "prevearchiveapp@gmail.com";
 /** What visitors see on the site instead of the raw address. */

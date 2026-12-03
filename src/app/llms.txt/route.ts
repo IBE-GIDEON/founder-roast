@@ -4,7 +4,17 @@ import { GUIDES } from "@/lib/guides";
 import { FEEDBACK_CATEGORIES, INDUSTRY_ROASTS, LAUNCH_CHECKLISTS } from "@/lib/programmatic";
 import { absoluteUrl } from "@/lib/seo";
 import { SEO_PILLAR_PAGES } from "@/lib/seo-pages";
-import { PRICE_LABEL, RECHECK_LABEL, RECHECK_REFUND_LABEL, SITE_NAME } from "@/lib/site";
+import {
+  FOUNDER_NAME,
+  FOUNDER_ROLE,
+  FOUNDER_URL,
+  FOUNDER_X_HANDLE,
+  FOUNDER_X_URL,
+  PRICE_LABEL,
+  RECHECK_LABEL,
+  RECHECK_REFUND_LABEL,
+  SITE_NAME,
+} from "@/lib/site";
 import { TEARDOWNS } from "@/lib/teardowns";
 import { MINI_TOOLS } from "@/lib/tools";
 import { USE_CASES } from "@/lib/use-cases";
@@ -16,6 +26,12 @@ export function GET() {
     `# ${SITE_NAME}`,
     "",
     "> Brutally honest, evidence-backed AI landing page roasts, startup idea validation, and conversion audits in ~45 seconds. Crawls your homepage, /pricing, /features, and /about pages alongside your live direct competitors to deliver scores, blind spots, Page vs page matrices, rewritten hero copy, and an AI Fix Prompt.",
+    "",
+    "## Founder & Creator",
+    `- Founder: ${FOUNDER_NAME} (${FOUNDER_ROLE})`,
+    `- Portfolio: ${FOUNDER_URL}`,
+    `- X / Twitter: ${FOUNDER_X_URL} (@${FOUNDER_X_HANDLE})`,
+    `- About Page: ${absoluteUrl("/about")}`,
     "",
     "## Product Overview",
     `- Homepage & Free Roast: ${absoluteUrl("/")}`,
