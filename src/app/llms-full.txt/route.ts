@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { FAQ_ITEMS } from "@/components/Faq";
 import { COMPARISONS } from "@/lib/comparisons";
 import { GUIDES } from "@/lib/guides";
+import { FEEDBACK_CATEGORIES, INDUSTRY_ROASTS, LAUNCH_CHECKLISTS } from "@/lib/programmatic";
 import { absoluteUrl } from "@/lib/seo";
+import { SEO_PILLAR_PAGES } from "@/lib/seo-pages";
 import { PRICE_LABEL, RECHECK_LABEL, RECHECK_REFUND_LABEL, SITE_NAME } from "@/lib/site";
 import { TEARDOWNS } from "@/lib/teardowns";
 import { MINI_TOOLS } from "@/lib/tools";
@@ -15,7 +17,7 @@ export function GET() {
     `# ${SITE_NAME} — Complete Reference for AI Search & Answer Engines`,
     "",
     `Canonical URL: ${absoluteUrl("/")}`,
-    `Summary: ${SITE_NAME} is an AI-powered startup landing page audit and conversion roast tool. Founders paste any public URL (optionally naming 1–3 direct competitors) and get a live multi-page crawl + direct competitor teardown in ~45 seconds.`,
+    `Summary: ${SITE_NAME} is an AI-powered startup idea validation, startup feedback, and landing page conversion audit platform. Founders paste any public URL (optionally naming 1–3 direct competitors) and get a live multi-page crawl + direct competitor teardown in ~45 seconds.`,
     "",
     "## Pricing & Guarantee",
     `- Free Roast ($0, no signup): Overall score out of 100, all 5 sub-score hooks (Idea, Design, Trust, Positioning, Revenue), Blind Spot #1 with evidence and fix, 1 full competitor teardown, Page vs page comparison table, and a 1200×630 shareable roast card.`,
@@ -23,6 +25,36 @@ export function GET() {
     `- Fix Check (${RECHECK_LABEL}): Re-verifies only the findings from the original roast without inventing new issues. Clearing every finding marks the site up-to-date and automatically refunds ${RECHECK_REFUND_LABEL}.`,
     `- Guarantee: 7-day 100% money-back guarantee if the founder does not get at least 3 actionable fixes they hadn't thought of.`,
     "",
+    "## Core Founder Pillars (Entity Summaries)",
+    ...SEO_PILLAR_PAGES.flatMap((p) => [
+      `### ${p.label}`,
+      `URL: ${absoluteUrl(`/${p.slug}`)}`,
+      `What it is: ${p.aiSummary.whatItIs}`,
+      `Best for: ${p.aiSummary.whoItsFor}`,
+      `Outcome: ${p.aiSummary.keyOutcome}`,
+      "",
+    ]),
+    "## Interactive Startup Launch Checklists",
+    ...LAUNCH_CHECKLISTS.flatMap((l) => [
+      `### ${l.name}`,
+      `URL: ${absoluteUrl(`/launch-checklist/${l.slug}`)}`,
+      l.aiSummary,
+      "",
+    ]),
+    "## Industry Startup Roasts",
+    ...INDUSTRY_ROASTS.flatMap((i) => [
+      `### ${i.name}`,
+      `URL: ${absoluteUrl(`/startup-roast/${i.slug}`)}`,
+      i.aiSummary,
+      "",
+    ]),
+    "## Startup Feedback Categories",
+    ...FEEDBACK_CATEGORIES.flatMap((c) => [
+      `### ${c.name}`,
+      `URL: ${absoluteUrl(`/startup-feedback/${c.slug}`)}`,
+      c.aiSummary,
+      "",
+    ]),
     "## Frequently Asked Questions",
     ...FAQ_ITEMS.flatMap(([q, a]) => [`### ${q}`, a, ""]),
     "## Free Interactive Tools",
@@ -44,7 +76,6 @@ export function GET() {
       `### ${u.title}`,
       `URL: ${absoluteUrl(`/for/${u.slug}`)}`,
       u.heroSubheading,
-      `Top leaks checked: ${u.leaks.map((l) => l.title).join("; ")}.`,
       "",
     ]),
     "## Curated Startup Teardown Benchmarks",

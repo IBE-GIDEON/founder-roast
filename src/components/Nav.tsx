@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Logo } from "./Brand";
+import { TrackedLink } from "./TrackedLink";
 
 const links = [
   { href: "/examples", label: "Examples" },
   { href: "/tools", label: "Free tools" },
+  { href: "/launch-checklist", label: "Checklists" },
   { href: "/vs", label: "Compare" },
   { href: "/guides", label: "Guides" },
-  { href: "/for", label: "Use cases" },
-  { href: "/#pricing", label: "Pricing" },
 ];
 
 export function Nav() {
@@ -24,6 +24,16 @@ export function Nav() {
                 </Link>
               </li>
             ))}
+            <li>
+              <TrackedLink
+                href="/#pricing"
+                event="pricing_click"
+                eventProps={{ location: "top_nav" }}
+                className="text-[13.5px] font-medium text-ink/70 transition-colors hover:text-ink"
+              >
+                Pricing
+              </TrackedLink>
+            </li>
           </ul>
         </div>
         <div className="flex items-center gap-2">

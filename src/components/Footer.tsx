@@ -5,55 +5,62 @@ import { CONTACT_EMAIL, CONTACT_LABEL, X_HANDLE } from "@/lib/site";
 export function Footer() {
   const cols: { title: string; links: { href: string; label: string; external?: boolean }[] }[] = [
     {
-      title: "Product & Free Tools",
+      title: "Founder Solutions",
       links: [
-        { href: "/#roast", label: "Roast my site" },
-        { href: "/r/sample", label: "Full sample report" },
+        { href: "/roast-my-startup", label: "Roast my startup" },
+        { href: "/startup-idea-validation", label: "Startup idea validation" },
+        { href: "/startup-landing-page-review", label: "Landing page review" },
+        { href: "/startup-feedback", label: "Startup feedback" },
+        { href: "/saas-feedback-tool", label: "SaaS feedback tool" },
+        { href: "/startup-launch-preparation", label: "Launch preparation" },
+        { href: "/founder-tools", label: "Founder tools" },
+        { href: "/startup-growth-tools", label: "Startup growth tools" },
+      ],
+    },
+    {
+      title: "Free Tools & Checklists",
+      links: [
+        { href: "/launch-checklist/product-hunt", label: "Product Hunt checklist" },
+        { href: "/launch-checklist/hacker-news", label: "Show HN checklist" },
+        { href: "/launch-checklist/saas-launch", label: "SaaS launch checklist" },
         { href: "/tools/headline-roaster", label: "Headline Roaster" },
         { href: "/tools/cta-grader", label: "CTA Button Grader" },
         { href: "/tools/serp-preview", label: "Google SERP Preview" },
         { href: "/tools/pricing-page-audit", label: "Pricing Page Audit" },
-        { href: "/#pricing", label: "Pricing" },
+        { href: "/launch-checklist", label: "All checklists →" },
       ],
     },
     {
-      title: "Comparisons",
+      title: "Industry Roasts & Verticals",
       links: [
-        { href: "/vs/chatgpt-landing-page-audit", label: "vs. ChatGPT / Claude" },
-        { href: "/vs/cro-agency", label: "vs. CRO Agencies" },
-        { href: "/vs/manual-roast-services", label: "vs. Manual Roasts" },
-        { href: "/vs/hotjar-analytics", label: "vs. Hotjar / PostHog" },
-        { href: "/vs/wynter-message-testing", label: "vs. Wynter" },
-        { href: "/vs/lighthouse-pagespeed", label: "vs. Lighthouse" },
-        { href: "/vs", label: "All comparisons →" },
-      ],
-    },
-    {
-      title: "Use Cases",
-      links: [
+        { href: "/startup-roast/fintech", label: "Fintech startups" },
+        { href: "/startup-roast/healthtech", label: "Healthtech startups" },
+        { href: "/startup-roast/cybersecurity", label: "Cybersecurity" },
+        { href: "/startup-roast/ecommerce-saas", label: "E-commerce SaaS" },
         { href: "/for/saas-landing-pages", label: "SaaS landing pages" },
         { href: "/for/ai-startups", label: "AI startups" },
         { href: "/for/developer-tools", label: "Developer tools" },
-        { href: "/for/indie-hackers", label: "Indie hackers" },
-        { href: "/for/pre-launch-waitlists", label: "Pre-launch waitlists" },
-        { href: "/for/b2b-startups", label: "B2B startups" },
+        { href: "/startup-roast", label: "All industries →" },
       ],
     },
     {
-      title: "Teardowns & Guides",
+      title: "Teardowns & Comparisons",
       links: [
         { href: "/examples/linear", label: "Linear teardown" },
         { href: "/examples/stripe", label: "Stripe teardown" },
         { href: "/examples/supabase", label: "Supabase teardown" },
         { href: "/examples/cursor", label: "Cursor teardown" },
-        { href: "/guides/landing-page-roast-checklist", label: "40-point checklist" },
-        { href: "/guides/above-the-fold-hero-formula", label: "Hero copy formula" },
+        { href: "/vs/chatgpt-landing-page-audit", label: "vs. ChatGPT / Claude" },
+        { href: "/vs/cro-agency", label: "vs. CRO Agencies" },
+        { href: "/vs/manual-roast-services", label: "vs. Manual Roasts" },
         { href: "/examples", label: "All 16 teardowns →" },
       ],
     },
     {
-      title: "Legal & Feeds",
+      title: "Guides, Legal & Feeds",
       links: [
+        { href: "/r/sample", label: "Full sample report" },
+        { href: "/guides/landing-page-roast-checklist", label: "40-point checklist" },
         { href: "/guides", label: "All CRO guides" },
         { href: "/terms", label: "Terms & refunds" },
         { href: "/privacy", label: "Privacy" },
@@ -65,15 +72,15 @@ export function Footer() {
   ];
 
   return (
-    <footer className="mx-auto max-w-[1140px] px-4 pb-10 pt-20 sm:px-6">
+    <footer className="mx-auto max-w-[1160px] px-4 pb-10 pt-20 sm:px-6">
       <div className="flex flex-col justify-between gap-12 lg:flex-row">
-        <div className="max-w-[230px] shrink-0">
+        <div className="max-w-[220px] shrink-0">
           <Logo />
           <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-            Brutally honest, evidence-backed AI landing page roasts &amp; startup conversion audits.
+            Brutally honest, evidence-backed AI landing page roasts, idea validation &amp; conversion audits.
           </p>
         </div>
-        <div className="grid flex-1 grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid flex-1 grid-cols-2 gap-x-7 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
           {cols.map((c) => (
             <div key={c.title}>
               <p className="text-[12.5px] font-semibold text-ink">{c.title}</p>

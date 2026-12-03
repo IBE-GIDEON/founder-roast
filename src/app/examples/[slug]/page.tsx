@@ -187,6 +187,27 @@ export default async function TeardownDetailPage({ params }: Props) {
           </div>
         </header>
 
+        {/* AI Search & Executive Summary Box */}
+        <aside aria-label="Teardown quick summary" className="mt-8 rounded-xl border border-[#cfe0f7] bg-[#f5f9ff] p-5">
+          <p className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#2c5fa8]">
+            <Sparkles size={13} aria-hidden="true" /> Key Takeaways · {t.name} ({t.overall}/100)
+          </p>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3 text-[13px]">
+            <div>
+              <dt className="font-semibold text-ink">Primary strength</dt>
+              <dd className="mt-0.5 text-ink-2">{t.heroAnalysis.whatWorks[0]}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-ink">#1 conversion blind spot</dt>
+              <dd className="mt-0.5 text-ink-2">{t.blindSpots[0].title}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-ink">Highest-impact fix</dt>
+              <dd className="mt-0.5 text-ink-2">{t.blindSpots[0].fix}</dd>
+            </div>
+          </dl>
+        </aside>
+
         {/* Above-the-fold breakdown */}
         <section aria-labelledby="hero-breakdown" className="mt-10">
           <h2 id="hero-breakdown" className="text-[21px] font-semibold tracking-[-0.015em] text-ink">

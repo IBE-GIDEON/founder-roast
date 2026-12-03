@@ -230,7 +230,16 @@ export function RoastLive({ url = "", check, competitors }: { url?: string; chec
         <div className="flex min-w-0 items-center gap-3">
           {host ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`} alt="" width={20} height={20} className="h-5 w-5 rounded-sm" referrerPolicy="no-referrer" />
+            <img
+              src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`}
+              alt=""
+              width={20}
+              height={20}
+              loading="lazy"
+              decoding="async"
+              className="h-5 w-5 rounded-sm"
+              referrerPolicy="no-referrer"
+            />
           ) : (
             <span className="shimmer h-5 w-5 shrink-0 rounded-sm" aria-hidden="true" />
           )}
@@ -351,7 +360,16 @@ export function RoastLive({ url = "", check, competitors }: { url?: string; chec
                 className={`rise flex items-start gap-3 rounded-lg border border-line bg-white p-3 transition-opacity ${c.status === "failed" ? "opacity-45" : ""}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={c.logo} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-md border border-line bg-white object-contain p-0.5" referrerPolicy="no-referrer" />
+                <img
+                  src={c.logo}
+                  alt=""
+                  width={28}
+                  height={28}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-7 w-7 shrink-0 rounded-md border border-line bg-white object-contain p-0.5"
+                  referrerPolicy="no-referrer"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-[13.5px] font-semibold text-ink">{c.name}</p>

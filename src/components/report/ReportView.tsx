@@ -290,7 +290,16 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(free.domain)}&sz=64`} alt="" width={16} height={16} className="h-4 w-4 rounded-sm" referrerPolicy="no-referrer" />
+                    <img
+                      src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(free.domain)}&sz=64`}
+                      alt=""
+                      width={16}
+                      height={16}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-4 w-4 rounded-sm"
+                      referrerPolicy="no-referrer"
+                    />
                     <a href={free.url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium text-ink hover:underline">
                       {free.domain}
                     </a>
@@ -396,8 +405,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                           <img
                             src={free.screenshots.desktopUrl}
                             alt={`Desktop above-the-fold screenshot of ${free.domain}`}
+                            width={1440}
+                            height={900}
                             className="h-full w-full object-cover object-top"
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                           />
                         </div>
@@ -420,8 +432,11 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                           <img
                             src={free.screenshots.mobileUrl}
                             alt={`Mobile above-the-fold screenshot of ${free.domain}`}
+                            width={390}
+                            height={844}
                             className="h-full w-full object-cover object-top"
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                           />
                         </div>
@@ -676,7 +691,16 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                     <div key={c.domain} className="px-5 py-5">
                       <div className="flex items-start gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={c.logo} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-md border border-line bg-white object-contain p-0.5" referrerPolicy="no-referrer" />
+                        <img
+                          src={c.logo}
+                          alt=""
+                          width={32}
+                          height={32}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-8 w-8 shrink-0 rounded-md border border-line bg-white object-contain p-0.5"
+                          referrerPolicy="no-referrer"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <p className="text-[14.5px] font-semibold text-ink">{c.name}</p>
@@ -805,7 +829,16 @@ export function ReportView({ free, full, price, charge, shareUrl, tweet, cardUrl
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(row.domain)}&sz=64`} alt="" width={16} height={16} className="h-4 w-4 rounded-sm" referrerPolicy="no-referrer" />
+                            <img
+                              src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(row.domain)}&sz=64`}
+                              alt=""
+                              width={16}
+                              height={16}
+                              loading="lazy"
+                              decoding="async"
+                              className="h-4 w-4 rounded-sm"
+                              referrerPolicy="no-referrer"
+                            />
                             <span className="font-medium text-ink">{row.name}</span>
                             {row.you && <span className="font-mono text-[11px] text-faint">{row.domain}</span>}
                           </div>

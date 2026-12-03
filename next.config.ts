@@ -6,6 +6,14 @@ const nextConfig: NextConfig = {
   // react-pdf and cheerio run only on the server; keep them out of the bundler.
   serverExternalPackages: ["@react-pdf/renderer", "cheerio", "undici", "nodemailer"],
   poweredByHeader: false,
+  compress: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    // Tree-shakes lucide-react icon imports aggressively to keep client JS lean for Core Web Vitals.
+    optimizePackageImports: ["lucide-react"],
+  },
   // fonts read from disk by the roast-card and Open Graph image renderers
   outputFileTracingIncludes: {
     "/api/card/[id]": ["./assets/fonts/**"],
@@ -15,6 +23,9 @@ const nextConfig: NextConfig = {
     "/guides/[slug]/opengraph-image": ["./assets/fonts/**"],
     "/vs/[slug]/opengraph-image": ["./assets/fonts/**"],
     "/tools/[slug]/opengraph-image": ["./assets/fonts/**"],
+    "/startup-roast/[industry]/opengraph-image": ["./assets/fonts/**"],
+    "/startup-feedback/[category]/opengraph-image": ["./assets/fonts/**"],
+    "/launch-checklist/[type]/opengraph-image": ["./assets/fonts/**"],
   },
   async headers() {
     return [

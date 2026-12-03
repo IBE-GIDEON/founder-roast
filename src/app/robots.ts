@@ -3,6 +3,16 @@ import { siteOrigin } from "@/lib/seo";
 
 const PUBLIC_ALLOW = [
   "/",
+  "/startup-idea-validation",
+  "/roast-my-startup",
+  "/startup-landing-page-review",
+  "/saas-feedback-tool",
+  "/startup-launch-preparation",
+  "/founder-tools",
+  "/startup-growth-tools",
+  "/startup-roast",
+  "/startup-feedback",
+  "/launch-checklist",
   "/examples",
   "/for",
   "/guides",
@@ -28,9 +38,18 @@ export default function robots(): MetadataRoute.Robots {
         allow: PUBLIC_ALLOW,
         disallow: PRIVATE_DISALLOW,
       },
-      // Explicitly welcome Google Search & major AI answer-engine crawlers on public pages.
+      // Explicitly welcome Google Search, Bing/Copilot & major AI answer-engine crawlers on public pages.
       {
-        userAgent: ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot", "Applebot-Extended"],
+        userAgent: [
+          "Googlebot",
+          "Google-Extended",
+          "Bingbot",
+          "OAI-SearchBot",
+          "ChatGPT-User",
+          "PerplexityBot",
+          "ClaudeBot",
+          "Applebot-Extended",
+        ],
         allow: PUBLIC_ALLOW,
         disallow: PRIVATE_DISALLOW,
       },

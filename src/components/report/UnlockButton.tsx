@@ -3,6 +3,7 @@
 import { Check, CheckCircle2, Lock, Mail, ShieldCheck, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { trackEvent } from "@/lib/analytics";
 
 const EMAIL_KEY = "fr_email";
 const UNLOCK_ITEMS = [
@@ -122,6 +123,7 @@ export function UnlockButton({
       });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !data.url) throw new Error(data.error || "Couldn't start checkout.");
+      trackEvent("upgrade", { kind, step: "checkout_redirect", price });
       window.location.href = data.url;
     } catch (err) {
       setError((err as Error).message);
@@ -304,7 +306,14 @@ export function UnlockButton({
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${styles} ${className}`}>
+      <button
+        type="button"
+        onClick={() => {
+          trackEvent("upgrade", { kind, step: "modal_open", price });
+          setOpen(true);
+        }}
+        className={`${styles} ${className}`}
+      >
         {kind === "report" && variant !== "link" && <Lock size={13} aria-hidden="true" />}
         {label || `Unlock full report · ${price}`}
       </button>

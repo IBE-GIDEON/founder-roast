@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { COMPARISONS } from "@/lib/comparisons";
 import { GUIDES } from "@/lib/guides";
+import { FEEDBACK_CATEGORIES, INDUSTRY_ROASTS, LAUNCH_CHECKLISTS } from "@/lib/programmatic";
 import { absoluteUrl } from "@/lib/seo";
+import { SEO_PILLAR_PAGES } from "@/lib/seo-pages";
 import { PRICE_LABEL, RECHECK_LABEL, RECHECK_REFUND_LABEL, SITE_NAME } from "@/lib/site";
 import { TEARDOWNS } from "@/lib/teardowns";
 import { MINI_TOOLS } from "@/lib/tools";
@@ -13,7 +15,7 @@ export function GET() {
   const lines = [
     `# ${SITE_NAME}`,
     "",
-    "> Brutally honest, evidence-backed AI landing page roasts and startup conversion audits in ~45 seconds. Crawls your homepage, /pricing, /features, and /about pages alongside your live direct competitors to deliver scores, blind spots, Page vs page matrices, rewritten hero copy, and an AI Fix Prompt.",
+    "> Brutally honest, evidence-backed AI landing page roasts, startup idea validation, and conversion audits in ~45 seconds. Crawls your homepage, /pricing, /features, and /about pages alongside your live direct competitors to deliver scores, blind spots, Page vs page matrices, rewritten hero copy, and an AI Fix Prompt.",
     "",
     "## Product Overview",
     `- Homepage & Free Roast: ${absoluteUrl("/")}`,
@@ -22,8 +24,19 @@ export function GET() {
     `- Fix Check (${RECHECK_LABEL}): Re-checks only original findings after you ship improvements; refunds ${RECHECK_REFUND_LABEL} automatically when every finding is cleared.`,
     `- Complete Unlocked Sample Report (RelayNote): ${absoluteUrl("/r/sample")}`,
     "",
-    "## Free Interactive CRO & SEO Tools",
+    "## Core Founder Solutions",
+    ...SEO_PILLAR_PAGES.map((p) => `- [${p.label}](${absoluteUrl(`/${p.slug}`)}): ${p.metaDescription}`),
+    `- [Startup Feedback Hub](${absoluteUrl("/startup-feedback")}): Instant, evidence-backed startup feedback across landing pages, MVPs, pricing, positioning, and startup ideas.`,
+    "",
+    "## Free Interactive CRO, SEO & Launch Tools",
     ...MINI_TOOLS.map((t) => `- [${t.name}](${absoluteUrl(`/tools/${t.slug}`)}): ${t.metaDescription}`),
+    ...LAUNCH_CHECKLISTS.map((l) => `- [${l.name}](${absoluteUrl(`/launch-checklist/${l.slug}`)}): ${l.metaDescription}`),
+    "",
+    "## Industry Startup Roasts",
+    ...INDUSTRY_ROASTS.map((i) => `- [${i.name} Roast](${absoluteUrl(`/startup-roast/${i.slug}`)}): ${i.buyerPsychology}`),
+    "",
+    "## Startup Feedback by Category",
+    ...FEEDBACK_CATEGORIES.map((c) => `- [${c.name}](${absoluteUrl(`/startup-feedback/${c.slug}`)}): ${c.metaDescription}`),
     "",
     "## Honest Comparisons",
     ...COMPARISONS.map((c) => `- [Founder Roast ${c.shortLabel}](${absoluteUrl(`/vs/${c.slug}`)}): ${c.tldrVerdict}`),

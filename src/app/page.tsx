@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowRight,
   BadgeCheck,
   BookOpen,
   Check,
+  CheckSquare,
   ClipboardPaste,
   Flame,
   Gauge,
@@ -22,15 +24,19 @@ import {
 import { Mascot } from "@/components/Brand";
 import { CloudBank, CloudField } from "@/components/Clouds";
 import { Faq, FAQ_ITEMS } from "@/components/Faq";
-import { FeaturePanel } from "@/components/FeaturePanel";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
 import { Nav } from "@/components/Nav";
 import { RoastForm } from "@/components/RoastForm";
 import { SampleReport } from "@/components/SampleReport";
+import { SocialProof } from "@/components/SocialProof";
+import { TrackedLink } from "@/components/TrackedLink";
 import { roastCount } from "@/lib/reports";
 import { faqPageSchema, howToSchema, organizationSchema, softwareAppSchema, webSiteSchema } from "@/lib/seo";
 import { PRICE_LABEL, PRICE_USD_CENTS, RECHECK_LABEL, RECHECK_REFUND_LABEL } from "@/lib/site";
+
+// Lazy-load below-the-fold interactive tile grid to keep initial above-the-fold JS lean for Core Web Vitals.
+const FeaturePanel = dynamic(() => import("@/components/FeaturePanel").then((m) => m.FeaturePanel));
 
 export const revalidate = 300;
 
@@ -72,21 +78,21 @@ const RESOURCE_HUBS = [
     icon: Flame,
     eyebrow: "16 Brand Teardowns",
     title: "Real startup landing page roasts",
-    body: "Inspect scored teardowns of Linear, Stripe, Vercel, PostHog, Figma, Supabase, Cursor, and more—complete with blind spots and hero rewrites.",
+    body: "Inspect scored teardowns of Linear, Stripe, Vercel, PostHog, Figma, Supabase, Cursor, and Shopify—with blind spots and hero rewrites.",
     href: "/examples",
-    cta: "Browse teardowns",
+    cta: "Browse all 16 teardowns",
     links: [
       { label: "Linear (86)", href: "/examples/linear" },
       { label: "Stripe (88)", href: "/examples/stripe" },
-      { label: "Cursor", href: "/examples/cursor" },
-      { label: "Supabase", href: "/examples/supabase" },
+      { label: "Supabase (89)", href: "/examples/supabase" },
+      { label: "Cursor (84)", href: "/examples/cursor" },
     ],
   },
   {
     icon: Sparkles,
-    eyebrow: "Free CRO Mini-Tools",
-    title: "Instant headline, CTA & SERP graders",
-    body: "Test your H1 for buzzwords, score your CTA button friction, preview your Google SERP card, or self-audit your SaaS pricing page free.",
+    eyebrow: "Free Founder Tools",
+    title: "Instant headline, CTA, SERP & pricing graders",
+    body: "Grade your H1 for buzzwords, score CTA friction, simulate Google SERP truncation, or self-audit your SaaS pricing page—100% free.",
     href: "/tools",
     cta: "Open free tools",
     links: [
@@ -97,31 +103,59 @@ const RESOURCE_HUBS = [
     ],
   },
   {
-    icon: Scale,
-    eyebrow: "Honest Comparisons",
-    title: "How Founder Roast compares",
-    body: "Straight answers on when to use Founder Roast vs. ChatGPT, a CRO agency, manual video roasts, Hotjar heatmaps, Wynter, or Lighthouse.",
-    href: "/vs",
-    cta: "See comparisons",
+    icon: CheckSquare,
+    eyebrow: "Launch Checklists & Validation",
+    title: "Prepare your startup launch before day one",
+    body: "Interactive browser-saved launch checklists for Product Hunt, Show HN, SaaS launches, and paid ads—plus AI idea validation & feedback.",
+    href: "/launch-checklist",
+    cta: "Explore launch checklists",
     links: [
+      { label: "Product Hunt Checklist", href: "/launch-checklist/product-hunt" },
+      { label: "Startup Idea Validation", href: "/startup-idea-validation" },
+      { label: "Startup Feedback", href: "/startup-feedback" },
+      { label: "Launch Preparation", href: "/startup-launch-preparation" },
+    ],
+  },
+  {
+    icon: Scale,
+    eyebrow: "Industry Roasts & Comparisons",
+    title: "Tailored audits & honest tool comparisons",
+    body: "See conversion benchmarks by industry (Fintech, Healthtech, Cybersecurity, Martech) and honest comparisons vs. ChatGPT, agencies, and Hotjar.",
+    href: "/startup-roast",
+    cta: "Explore industry roasts",
+    links: [
+      { label: "Fintech Roast", href: "/startup-roast/fintech" },
+      { label: "Cybersecurity", href: "/startup-roast/cybersecurity" },
       { label: "vs. ChatGPT", href: "/vs/chatgpt-landing-page-audit" },
-      { label: "vs. CRO Agency", href: "/vs/cro-agency" },
-      { label: "vs. Manual Roasts", href: "/vs/manual-roast-services" },
-      { label: "vs. Hotjar", href: "/vs/hotjar-analytics" },
+      { label: "vs. CRO Agencies", href: "/vs/cro-agency" },
     ],
   },
   {
     icon: BookOpen,
-    eyebrow: "Playbooks & Verticals",
-    title: "Conversion guides & startup checklists",
-    body: "Zero-fluff checklists tailored for SaaS, AI startups, developer tools, indie hackers, waitlists, and B2B landing pages.",
+    eyebrow: "High-Intent Founder Guides",
+    title: "Conversion playbooks & landing page reviews",
+    body: "Zero-fluff checklists and growth toolkits engineered for SaaS founders, AI startups, developer tools, and indie hackers.",
     href: "/guides",
     cta: "Read CRO guides",
     links: [
-      { label: "40-Point Checklist", href: "/guides/landing-page-roast-checklist" },
-      { label: "Hero Copy Formula", href: "/guides/above-the-fold-hero-formula" },
-      { label: "SaaS Audit", href: "/for/saas-landing-pages" },
+      { label: "Roast My Startup", href: "/roast-my-startup" },
+      { label: "Landing Page Review", href: "/startup-landing-page-review" },
+      { label: "SaaS Feedback Tool", href: "/saas-feedback-tool" },
+      { label: "Founder Tools", href: "/founder-tools" },
+    ],
+  },
+  {
+    icon: BadgeCheck,
+    eyebrow: "Vertical Playbooks",
+    title: "Audits tuned for how your buyers decide",
+    body: "Developers, B2B VPs, and indie buyers judge pages completely differently. Pick your exact startup category for tailored leak checks.",
+    href: "/for",
+    cta: "Browse startup verticals",
+    links: [
+      { label: "SaaS Landing Pages", href: "/for/saas-landing-pages" },
       { label: "AI Startups", href: "/for/ai-startups" },
+      { label: "Developer Tools", href: "/for/developer-tools" },
+      { label: "Startup Growth Tools", href: "/startup-growth-tools" },
     ],
   },
 ];
@@ -164,17 +198,22 @@ export default async function Home() {
       <main id="main-content">
         {/* ── Hero ─────────────────────────────────────────── */}
         <section className="sky-hero relative overflow-hidden pt-16">
-          <div className="relative z-10 mx-auto max-w-[660px] px-4 pb-[190px] pt-14 text-center sm:pb-[250px] sm:pt-20">
+          <div className="relative z-10 mx-auto max-w-[680px] px-4 pb-[190px] pt-14 text-center sm:pb-[250px] sm:pt-20">
             <Mascot size={68} className="float mx-auto" />
             <h1 className="mt-5 text-[40px] font-semibold leading-[1.04] tracking-display text-ink sm:text-[58px]">
               Get your startup roasted.
             </h1>
-            <p className="mx-auto mt-4 max-w-[520px] text-[16px] leading-relaxed text-ink/65 sm:text-[17px]">
-              Paste your URL for an AI landing page roast. We audit your idea, copy, and design against the competitors who won and the ones who died, then tell you exactly what to fix.
+            <p className="mx-auto mt-4 max-w-[540px] text-[16px] leading-relaxed text-ink/70 sm:text-[17.5px]">
+              Paste your URL for a brutally honest AI landing page roast in 45 seconds. We audit your idea, copy, pricing, and design against the competitors who won—and the ones who died—then tell you exactly what to fix.
             </p>
             <div id="roast" className="mx-auto mt-8 max-w-[600px] scroll-mt-24">
-              <RoastForm />
+              <RoastForm source="homepage_hero" />
             </div>
+            <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] font-medium text-ink/60">
+              <span>✓ Free score &amp; Blind Spot #1</span>
+              <span>✓ Live competitor teardown</span>
+              <span>✓ Zero signup · 7-day guarantee</span>
+            </p>
           </div>
           <CloudBank id="hero-clouds" className="pointer-events-none absolute inset-x-0 bottom-0 h-[230px] w-full sm:h-[330px]" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-bg" aria-hidden="true" />
@@ -185,7 +224,7 @@ export default async function Home() {
           <SampleReport />
         </section>
 
-        {/* ── Signals strip (in place of a logo wall) ──────── */}
+        {/* ── Signals strip ────────────────────────────────── */}
         <section aria-labelledby="signals-heading" className="mx-auto mt-20 max-w-[1100px] px-4 sm:px-6">
           <div className="grid items-center gap-10 border-y border-line py-10 md:grid-cols-[1.6fr_1fr]">
             <div className="grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-4">
@@ -255,10 +294,13 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* ── Feature panel ────────────────────────────────── */}
-        <section id="report" aria-label="Full roast report breakdown" className="mx-auto max-w-[1100px] scroll-mt-10 px-4 py-24 sm:px-6 sm:py-32">
+        {/* ── Feature panel (lazy-loaded client chunk) ─────── */}
+        <section id="report" aria-label="Full roast report breakdown" className="mx-auto max-w-[1100px] scroll-mt-10 px-4 py-24 sm:px-6 sm:py-28">
           <FeaturePanel />
         </section>
+
+        {/* ── Social Proof & Founder Turnarounds ───────────── */}
+        <SocialProof />
 
         {/* ── Pricing ──────────────────────────────────────── */}
         <section id="pricing" aria-labelledby="pricing-heading" className="mx-auto max-w-[1100px] scroll-mt-10 px-4 sm:px-6">
@@ -296,9 +338,14 @@ export default async function Home() {
                     </li>
                   ))}
                 </ul>
-                <Link href="#roast" className="mt-8 rounded-full px-4 py-2.5 text-center text-[14px] font-medium text-ink ring-1 ring-line transition hover:bg-bg">
-                  Roast my site
-                </Link>
+                <TrackedLink
+                  href="#roast"
+                  event="pricing_click"
+                  eventProps={{ tier: "free", location: "pricing_card" }}
+                  className="mt-8 rounded-full px-4 py-2.5 text-center text-[14px] font-medium text-ink ring-1 ring-line transition hover:bg-bg"
+                >
+                  Roast my site free
+                </TrackedLink>
               </div>
               <div className="relative flex flex-col overflow-hidden rounded-xl bg-ink p-6 text-white">
                 <div
@@ -324,10 +371,10 @@ export default async function Home() {
                 <ul className="relative mt-6 flex-1 space-y-2.5 text-[14px] text-white/85">
                   {[
                     "Idea roast and the investor question",
-                    "Blind spots, with evidence",
+                    "All 3 blind spots, with evidence & fixes",
                     "Teardown vs winners, lessons from failures",
-                    "Feature gaps and four page scores",
-                    "Rewritten hero, growth plan and PDF",
+                    "Feature gaps, 4 page scores & objections",
+                    "Rewritten hero, AI Fix Prompt, growth plan & PDF",
                   ].map((f) => (
                     <li key={f} className="flex gap-2">
                       <Check size={16} className="mt-0.5 shrink-0 text-sky-2" aria-hidden="true" />
@@ -335,9 +382,14 @@ export default async function Home() {
                     </li>
                   ))}
                 </ul>
-                <Link href="#roast" className="relative mt-8 rounded-full bg-white px-4 py-2.5 text-center text-[14px] font-medium text-ink transition hover:bg-white/90">
+                <TrackedLink
+                  href="#roast"
+                  event="pricing_click"
+                  eventProps={{ tier: "full_report", price: PRICE_LABEL, location: "pricing_card" }}
+                  className="relative mt-8 rounded-full bg-white px-4 py-2.5 text-center text-[14px] font-medium text-ink transition hover:bg-white/90"
+                >
                   Start with a free roast
-                </Link>
+                </TrackedLink>
                 <p className="relative mt-3 text-center text-[11.5px] leading-snug text-white/55">
                   7-day money-back guarantee if you don&apos;t get at least 3 actionable fixes you hadn&apos;t thought of.
                 </p>
@@ -352,31 +404,15 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* ── Stats ────────────────────────────────────────── */}
-        <section aria-label="Key metrics" className="mx-auto max-w-[1100px] px-4 py-24 sm:px-6 sm:py-28">
-          <div className="grid gap-10 md:grid-cols-3">
-            {[
-              ["~45s", "from URL to score"],
-              ["40+", "signals checked per roast"],
-              ["8", "sections in every full report"],
-            ].map(([n, l]) => (
-              <div key={l} className="border-t border-line pt-6">
-                <p className="text-[48px] font-semibold leading-none tracking-display">{n}</p>
-                <p className="mt-2 text-[14px] text-muted">{l}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ── Resource Hub (Teardowns, Free Tools, Comparisons, Guides) ── */}
-        <section aria-labelledby="resources-heading" className="mx-auto max-w-[1100px] px-4 pb-24 sm:px-6 sm:pb-28">
-          <div className="max-w-[620px]">
-            <p className="text-[13px] font-semibold text-[#2c5fa8]">Teardowns, free tools &amp; playbooks</p>
+        {/* ── Resource Hub (High-Intent SEO Internal Link Graph) ── */}
+        <section aria-labelledby="resources-heading" className="mx-auto max-w-[1100px] px-4 py-24 sm:px-6 sm:py-28">
+          <div className="max-w-[640px]">
+            <p className="text-[13px] font-semibold text-[#2c5fa8]">Teardowns, free tools, launch checklists &amp; guides</p>
             <h2 id="resources-heading" className="mt-2 text-[28px] font-semibold leading-[1.1] tracking-display sm:text-[36px]">
-              Learn from the highest-converting pages on the web.
+              Everything founders need to validate, launch, and convert.
             </h2>
           </div>
-          <div className="mt-10 grid gap-4 md:grid-cols-2">
+          <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {RESOURCE_HUBS.map(({ icon: Icon, eyebrow, title, body, href, cta, links }) => (
               <div key={title} className="flex flex-col justify-between rounded-xl bg-white p-6 ring-1 ring-line">
                 <div>
@@ -384,25 +420,25 @@ export default async function Home() {
                     <Icon size={15} aria-hidden="true" />
                     <span>{eyebrow}</span>
                   </div>
-                  <h3 className="mt-2.5 text-[18px] font-semibold tracking-[-0.015em] text-ink">
+                  <h3 className="mt-2.5 text-[17.5px] font-semibold tracking-[-0.015em] text-ink">
                     <Link href={href} className="hover:underline">
                       {title}
                     </Link>
                   </h3>
-                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{body}</p>
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{body}</p>
+                  <div className="mt-4 flex flex-wrap gap-1.5">
                     {links.map((item) => (
                       <Link
                         key={item.href}
                         href={item.href}
-                        className="rounded-full border border-line bg-[#fafbfc] px-2.5 py-1 text-[12px] font-medium text-ink-2 transition-colors hover:border-ink/30 hover:text-ink"
+                        className="rounded-full border border-line bg-[#fafbfc] px-2.5 py-1 text-[11.5px] font-medium text-ink-2 transition-colors hover:border-ink/30 hover:text-ink"
                       >
                         {item.label}
                       </Link>
                     ))}
                   </div>
                 </div>
-                <Link href={href} className="mt-5 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-ink hover:underline">
+                <Link href={href} className="mt-5 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink hover:underline">
                   {cta} <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
@@ -420,10 +456,10 @@ export default async function Home() {
           <div className="sky-card relative overflow-hidden rounded-2xl px-5 pb-[140px] pt-14 text-center sm:pb-[170px] sm:pt-20">
             <div className="relative z-10 mx-auto max-w-[560px]">
               <Mascot size={56} className="float mx-auto" />
-              <h2 className="mt-4 text-[32px] font-semibold leading-[1.08] tracking-display text-ink sm:text-[44px]">Ready to get roasted?</h2>
-              <p className="mx-auto mt-3 max-w-[420px] text-[15px] text-ink/65">Your free score is about 45 seconds away.</p>
+              <h2 className="mt-4 text-[32px] font-semibold leading-[1.08] tracking-display text-ink sm:text-[44px]">Ready to stop leaking signups?</h2>
+              <p className="mx-auto mt-3 max-w-[440px] text-[15px] text-ink/70">Paste your URL for a free score, Blind Spot #1, and live competitor teardown in 45 seconds.</p>
               <div className="mt-7">
-                <RoastForm size="md" />
+                <RoastForm size="md" source="homepage_footer_cta" />
               </div>
             </div>
             <CloudBank id="cta-clouds" seed={21} className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] w-full sm:h-[230px]" />

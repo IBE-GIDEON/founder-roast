@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { trackEvent } from "@/lib/analytics";
 
-export function RoastForm({ size = "lg" }: { size?: "lg" | "md" }) {
+export function RoastForm({ size = "lg", source = "inline" }: { size?: "lg" | "md"; source?: string }) {
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [showRivals, setShowRivals] = useState(false);
@@ -42,6 +43,12 @@ export function RoastForm({ size = "lg" }: { size?: "lg" | "md" }) {
     const cleanRivals = parseRivals(rivals);
     setError(null);
     setBusy(true);
+    trackEvent("generate_roast", {
+      source,
+      size,
+      has_competitors: cleanRivals.length > 0,
+      competitor_count: cleanRivals.length,
+    });
     const params = new URLSearchParams({ url: value });
     if (cleanRivals.length) params.set("competitors", cleanRivals.join(","));
     router.push(`/roast?${params.toString()}`);

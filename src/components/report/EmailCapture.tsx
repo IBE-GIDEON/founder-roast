@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Mail } from "lucide-react";
+import { trackEvent } from "@/lib/analytics";
 
 type Props = {
   reportId: string;
@@ -33,6 +34,7 @@ export function EmailCapture({ reportId, domain, hasSecondBlindSpot = true }: Pr
         return;
       }
       setResult({ email: cleaned, emailed: !!data.emailed });
+      trackEvent("signup", { source: "report_email_capture", domain });
     } catch {
       setError("Network error. Try again.");
     } finally {
