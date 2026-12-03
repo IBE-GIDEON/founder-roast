@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { trackEvent } from "@/lib/analytics";
+
+const QUICK_EXAMPLES = ["linear.app", "stripe.com", "cursor.com"] as const;
 
 export function RoastForm({ size = "lg", source = "inline" }: { size?: "lg" | "md"; source?: string }) {
   const router = useRouter();
@@ -52,6 +55,21 @@ export function RoastForm({ size = "lg", source = "inline" }: { size?: "lg" | "m
     const params = new URLSearchParams({ url: value });
     if (cleanRivals.length) params.set("competitors", cleanRivals.join(","));
     router.push(`/roast?${params.toString()}`);
+  }
+
+  function tryExample(domain: string) {
+    if (busy) return;
+    setUrl(domain);
+    setError(null);
+    setBusy(true);
+    trackEvent("generate_roast", {
+      source: `${source}_demo_chip`,
+      size,
+      has_competitors: false,
+      competitor_count: 0,
+      demo_domain: domain,
+    });
+    router.push(`/roast?url=${encodeURIComponent(domain)}`);
   }
 
   const big = size === "lg";
@@ -126,6 +144,31 @@ export function RoastForm({ size = "lg", source = "inline" }: { size?: "lg" | "m
           </button>
         </div>
       </div>
+      {big && (
+        <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 text-[12px] text-ink/65">
+          <span className="mr-0.5 font-medium">Try 1-click roast:</span>
+          {QUICK_EXAMPLES.map((domain) => (
+            <button
+              key={domain}
+              type="button"
+              disabled={busy}
+              onClick={() => tryExample(domain)}
+              className="rounded-full bg-white/75 px-2.5 py-0.5 font-mono text-[11.5px] font-medium text-ink shadow-[0_1px_2px_rgba(14,17,22,0.06)] ring-1 ring-ink/10 transition hover:bg-white disabled:opacity-60"
+            >
+              {domain}
+            </button>
+          ))}
+          <span className="mx-0.5 text-ink/35" aria-hidden="true">
+            ·
+          </span>
+          <Link
+            href="/r/sample"
+            className="font-medium text-ink underline decoration-ink/30 underline-offset-2 transition hover:decoration-ink"
+          >
+            Inspect full sample →
+          </Link>
+        </div>
+      )}
       {error && (
         <p role="alert" className="rise mt-3 rounded-lg bg-white/85 px-4 py-2.5 text-left text-[13.5px] text-[#b42318] shadow-sm">
           {error}
